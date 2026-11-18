@@ -18,8 +18,13 @@ const ENDPOINT = "https://api.elevenlabs.io/v1/text-to-speech";
  * of `{ text, voice_id }` pairs instead of one script with the voice in the
  * path. One voice in the list is an ordinary voiceover; the list is what
  * would let a scene have two speakers later.
+ *
+ * The path has no `/convert` segment — that is the docs page's URL and the
+ * SDK's method name, not the route. Sending it answers `404 {"detail":"Not
+ * Found"}` to every voiceover, which reads exactly like a voice that does
+ * not exist, so it cost a session before it was found.
  */
-const DIALOGUE_ENDPOINT = "https://api.elevenlabs.io/v1/text-to-dialogue/convert";
+const DIALOGUE_ENDPOINT = "https://api.elevenlabs.io/v1/text-to-dialogue";
 const OUTPUT_FORMAT = "mp3_44100_128";
 const TIMEOUT_MS = 120_000;
 
@@ -94,7 +99,12 @@ async function providerError(res: Response): Promise<never> {
   const detail = await res.text().catch(() => "");
   // An unknown voice id is the caller's mistake, not an outage — the agent
   // can correct it on the next call if it is told which kind of failure it was.
-  const status = res.status === 404 || res.status === 422 ? 400 : 502;
+  // A bare `{"detail":"Not Found"}` is not that: it is the router saying the
+  // *path* does not exist, and telling the agent to adjust its arguments sends
+  // it hunting for a different voice that will fail in exactly the same way.
+  const routeMissing = res.status === 404 && !/voice|model|param/i.test(detail);
+  const callerFault = (res.status === 404 && !routeMissing) || res.status === 422;
+  const status = callerFault ? 400 : 502;
   throw new PluginProviderError(
     `ElevenLabs returned ${res.status}: ${detail.slice(0, 300)}`,
     status,
@@ -107,7 +117,7 @@ async function speak(
   voice: string,
   model: string,
   text: string,
-  continuity: { previousRequestIds?: string[]; previousText?: string; nextText?: string } = {},
+  continuity: { previousRequestIds?: string[]; previousText?: string; futureText?: string } = {},
 ): Promise<{ bytes: Buffer; requestId: string | null; cost: number }> {
   const dialogue = isDialogueModel(model);
   const url = dialogue
@@ -122,7 +132,9 @@ async function speak(
           ? { previous_request_ids: continuity.previousRequestIds }
           : {}),
         ...(continuity.previousText ? { previous_text: continuity.previousText } : {}),
-        ...(continuity.nextText ? { next_text: continuity.nextText } : {}),
+        // `future_text` on this endpoint — the text-to-speech route calls the
+        // same thing `next_text`.
+        ...(continuity.futureText ? { future_text: continuity.futureText } : {}),
       }
     : { text, model_id: model };
 
@@ -166,7 +178,7 @@ export async function generateVoiceover(
     const generated = await speak(apiKey, voice, model, part, {
       previousRequestIds: requestIds.slice(-3),
       previousText: parts[i - 1]?.slice(-100),
-      nextText: parts[i + 1]?.slice(0, 100),
+      futureText: parts[i + 1]?.slice(0, 100),
     });
     audio.push(generated.bytes);
     if (generated.requestId) requestIds.push(generated.requestId);

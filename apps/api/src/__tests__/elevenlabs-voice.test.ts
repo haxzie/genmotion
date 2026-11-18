@@ -105,7 +105,9 @@ describe("generateVoiceover request shape", () => {
   it("sends v4 to text-to-dialogue, with the voice in the body not the path", async () => {
     await generateVoiceover("Hello there.", "voice-abc");
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toContain("/v1/text-to-dialogue/convert");
+    // The route, not the docs URL: `/convert` here is a 404 on every voiceover.
+    expect(calls[0]!.url).toContain("/v1/text-to-dialogue?");
+    expect(calls[0]!.url).not.toContain("/convert");
     expect(calls[0]!.url).toContain("output_format=mp3_44100_128");
     expect(calls[0]!.body).toMatchObject({
       inputs: [{ text: "Hello there.", voice_id: "voice-abc" }],
@@ -132,6 +134,10 @@ describe("generateVoiceover request shape", () => {
     expect(calls[0]!.body.previous_request_ids).toBeUndefined();
     expect(calls[1]!.body.previous_request_ids).toEqual(["req-1"]);
     expect(calls[1]!.body.previous_text).toBeTruthy();
+    // This endpoint names the lookahead `future_text`; `next_text` is the
+    // text-to-speech field and is silently ignored here.
+    expect(calls[0]!.body.future_text).toBeTruthy();
+    expect(calls[0]!.body.next_text).toBeUndefined();
     // At most three, nearest last.
     for (const call of calls) {
       const ids = call.body.previous_request_ids as string[] | undefined;
