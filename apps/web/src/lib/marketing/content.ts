@@ -1,9 +1,6 @@
-import fs from "node:fs";
-import path from "node:path";
 import matter from "gray-matter";
+import { CONTENT_FILES } from "@/lib/content-files.generated";
 import { parseFaqs, type Faq } from "@/lib/marketing/faq";
-
-const CONTENT_DIR = path.join(process.cwd(), "content");
 
 export type BlogPost = {
   slug: string;
@@ -142,16 +139,14 @@ export function parseBody(body: string): BodyBlock[] {
   return blocks;
 }
 
+/**
+ * One `content/<sub>/` directory, read at build time rather than per request:
+ * Cloudflare Workers have no filesystem, and an empty read here is invisible —
+ * it renders as a 404 on a page that exists. See
+ * `scripts/build-content-manifest.mjs`.
+ */
 function readDir(sub: string): { slug: string; raw: string }[] {
-  const dir = path.join(CONTENT_DIR, sub);
-  if (!fs.existsSync(dir)) return [];
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith(".md"))
-    .map((f) => ({
-      slug: f.replace(/\.md$/, ""),
-      raw: fs.readFileSync(path.join(dir, f), "utf8"),
-    }));
+  return Object.entries(CONTENT_FILES[sub] ?? {}).map(([slug, raw]) => ({ slug, raw }));
 }
 
 export function getAllPosts(): BlogPost[] {

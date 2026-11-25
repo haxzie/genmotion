@@ -1,0 +1,61 @@
+name: Deploy web (Cloudflare Workers)
+
+# Replaces Vercel's Git integration. Vercel watched every push and ran a shell
+# script to decide whether the commit touched anything the site is built from;
+# the `paths` filter below is that decision, expressed where GitHub can see it
+# — the web app itself, the workspace packages it transpiles, the install
+# script it serves, and the lockfile.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
+      - "packages/**"
+      - "scripts/install.sh"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/web-deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: web-deploy
+  # Two deploys of the same site racing each other would be the newer one
+  # losing at random, so let the newer push cancel the older build.
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        working-directory: apps/web
+        # NEXT_PUBLIC_* values are compiled into the client bundle, so they
+        # have to be right here and cannot be fixed by a later setting.
+        # `build:cf` refuses to build if one of them points at localhost.
+        env:
+          NEXT_PUBLIC_API_URL: ${{ vars.NEXT_PUBLIC_API_URL }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_POSTHOG_KEY: ${{ vars.NEXT_PUBLIC_POSTHOG_KEY }}
+          NEXT_PUBLIC_POSTHOG_HOST: ${{ vars.NEXT_PUBLIC_POSTHOG_HOST }}
+          NEXT_PUBLIC_GA_ID: ${{ vars.NEXT_PUBLIC_GA_ID }}
+        run: pnpm run build:cf
+
+      - name: Deploy
+        working-directory: apps/web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm run deploy:vinext

@@ -197,6 +197,40 @@ pnpm changeset                        # describe a change to a published package
   opens `WEB_URL/device` in the real browser, polls for the session, and then
   authenticates with `Authorization: Bearer <session token>` via the `bearer`
   plugin. Its token lives in the Electron main process — never the renderer.
+- **Web hosting (apps/web):** Cloudflare Workers, through
+  [vinext](https://vinext.dev) — a Vite plugin that reimplements the Next.js
+  API surface, which is Cloudflare's own recommended path. `next dev`/`next
+  build` are untouched and still work; the Workers path is the parallel set of
+  scripts (`dev:vinext`, `build:vinext`, `build:cf`, `start:vinext` to run the
+  built Worker on workerd locally, `deploy:vinext`). Config is
+  `vite.config.ts` plus `cloudflare.config.ts` — *not* a `wrangler.jsonc`, and
+  `nodejs_compat` is not needed because the compatibility date is past
+  2026-08-04. Two things a Worker cannot do, both already resolved and both
+  easy to reintroduce:
+  - **No filesystem.** `content/**/*.md` used to be read with `node:fs` at
+    render time; `process.cwd()` is `/` on a Worker, which took every doc page
+    to a 500 and every blog, glossary and answer page to a *silent* 404.
+    `scripts/build-content-manifest.mjs` now bundles that Markdown into
+    `src/lib/content-files.generated.ts` (generated on every
+    dev/build/typecheck, never committed). Don't reach for `fs` in anything
+    that renders.
+  - **No runtime WASM.** `WebAssembly.instantiate()` over bytes is refused by
+    the runtime, wherever the bytes came from — bundle, R2 or fetch — so Shiki
+    runs on its JavaScript regex engine, not Oniguruma
+    (`src/lib/docs/highlight.ts`). `public/esbuild.wasm` is fine: that one is
+    compiled by the *browser*.
+  - **`fetch` sends no `User-Agent`.** Node's does, so nothing in this repo had
+    to say so before. GitHub 403s any API request without one ("Request
+    forbidden by administrative rules"), which took `/tools/github-star-count`
+    to a 503 and silently stopped the download page naming a version. Both
+    callers now send a generic client name — never the user's details, because
+    this goes to a third party.
+  `NEXT_PUBLIC_*` values are compiled into the client bundle, and the root
+  `.env` this monorepo loads points at the local stack, so a production build
+  on a developer's machine would otherwise ship `localhost:4001` as the API.
+  `build:cf` runs `scripts/check-cloudflare-env.mjs` and refuses to build in
+  that case. `.github/workflows/web-deploy.yml` deploys on pushes to main that
+  touch the site, which is the job `vercel.json`'s ignore script used to do.
 - **Downloads:** `/api/releases/latest` (JSON) and `/api/releases/latest/download`
   (302 to GitHub) read the newest GitHub release, so no version number is ever
   written into the web app. Both are public and anonymous — the repo is public,

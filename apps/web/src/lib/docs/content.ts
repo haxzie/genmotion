@@ -1,6 +1,5 @@
-import fs from "node:fs";
-import path from "node:path";
 import matter from "gray-matter";
+import { CONTENT_FILES } from "@/lib/content-files.generated";
 import { parseFaqs, type Faq } from "@/lib/marketing/faq";
 import { SITE_URL } from "@/lib/marketing/site";
 import {
@@ -27,7 +26,8 @@ import {
  * `{{SETUP_PROMPT}}`-style tokens, so there is still one copy of each.
  */
 
-const DOCS_DIR = path.join(process.cwd(), "content", "docs");
+/** `content/docs/*.md`, read at build time — a Worker has no filesystem. */
+const DOC_FILES = CONTENT_FILES.docs ?? {};
 
 /** The page served at `/docs` itself. */
 export const DOCS_HOME = "introduction";
@@ -80,13 +80,10 @@ let cache: Doc[] | null = null;
 /** Every page, in sidebar order. */
 export function getAllDocs(): Doc[] {
   if (cache && process.env.NODE_ENV === "production") return cache;
-  const docs = fs
-    .readdirSync(DOCS_DIR)
-    .filter((file) => file.endsWith(".md"))
-    .map((file): Doc => {
-      const slug = file.replace(/\.md$/, "");
-      const { data, content } = matter(fs.readFileSync(path.join(DOCS_DIR, file), "utf8"));
-      if (!isGroup(data.group)) throw new Error(`content/docs/${file}: unknown group "${String(data.group)}"`);
+  const docs = Object.entries(DOC_FILES)
+    .map(([slug, raw]): Doc => {
+      const { data, content } = matter(raw);
+      if (!isGroup(data.group)) throw new Error(`content/docs/${slug}.md: unknown group "${String(data.group)}"`);
       const title = String(data.title ?? slug);
       return {
         slug,

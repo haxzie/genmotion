@@ -13,6 +13,9 @@ allowBuilds:
   esbuild: true
   ffmpeg-static: true
   sharp: true
+  # workerd's postinstall fetches the Workers runtime binary; local dev,
+  # `vite preview` and the deploy all run the site on it.
+  workerd: true
 minimumReleaseAgeExclude:
   - '@next/env@16.2.9'
   - '@next/swc-darwin-arm64@16.2.9'

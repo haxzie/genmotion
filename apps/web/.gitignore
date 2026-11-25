@@ -1,0 +1,8 @@
+/dist/
+.vinext/
+.cloudflare/
+
+# Generated from content/ by scripts/build-content-manifest.mjs on every
+# dev/build/typecheck — the site's Markdown, bundled so it renders without a
+# filesystem.
+src/lib/content-files.generated.ts

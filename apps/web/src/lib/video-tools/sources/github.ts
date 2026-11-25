@@ -24,6 +24,13 @@ function headers(): Record<string, string> {
   return {
     accept: "application/vnd.github+json",
     "x-github-api-version": "2022-11-28",
+    // GitHub refuses any API request without a User-Agent — "Request
+    // forbidden by administrative rules" with a 403, which this codebase
+    // reports as the tool being misconfigured. Node's fetch sends a default
+    // User-Agent, so nothing had to say this while the site ran on Node;
+    // Cloudflare Workers send none, and the star-count tool 403'd on every
+    // call. A generic client name, deliberately: this goes to a third party.
+    "user-agent": "genmotion-tools",
     ...(token ? { authorization: `Bearer ${token}` } : {}),
   };
 }

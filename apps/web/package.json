@@ -7,8 +7,16 @@
     "build": "next build",
     "start": "next start --port 4000",
     "typecheck": "tsc --noEmit",
-    "predev": "node scripts/copy-esbuild-wasm.mjs && node scripts/copy-install-script.mjs",
-    "prebuild": "node scripts/copy-esbuild-wasm.mjs && node scripts/copy-install-script.mjs",
+    "pretypecheck": "node scripts/build-content-manifest.mjs",
+    "predev": "node scripts/build-content-manifest.mjs && node scripts/copy-esbuild-wasm.mjs && node scripts/copy-install-script.mjs",
+    "prebuild": "node scripts/build-content-manifest.mjs && node scripts/copy-esbuild-wasm.mjs && node scripts/copy-install-script.mjs",
+    "dev:vinext": "vite dev --port 4010",
+    "predev:vinext": "node scripts/build-content-manifest.mjs && node scripts/copy-esbuild-wasm.mjs && node scripts/copy-install-script.mjs && node scripts/clear-next-route-types.mjs",
+    "build:vinext": "vite build",
+    "prebuild:vinext": "node scripts/build-content-manifest.mjs && node scripts/copy-esbuild-wasm.mjs && node scripts/copy-install-script.mjs && node scripts/clear-next-route-types.mjs",
+    "build:cf": "node scripts/check-cloudflare-env.mjs && pnpm run build:vinext",
+    "start:vinext": "vite preview",
+    "deploy:vinext": "vinext-cloudflare deploy",
     "check:answers": "node scripts/check-answers.mjs"
   },
   "dependencies": {
@@ -26,6 +34,7 @@
     "@next/third-parties": "^16.2.12",
     "@paper-design/shaders-react": "0.0.81",
     "@tanstack/react-query": "^5.101.0",
+    "@vinext/cloudflare": "^1.4.0",
     "ai": "^6.0.199",
     "better-auth": "^1.6.15",
     "gray-matter": "^4.0.3",
@@ -35,8 +44,9 @@
     "motion": "^12.42.0",
     "next": "^16.2.9",
     "posthog-js": "^1.396.6",
-    "react": "^19.2.7",
-    "react-dom": "^19.2.7",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
     "recharts": "^3.9.1",
     "remark-gfm": "^4.0.1",
     "remark-parse": "^11.0.0",
@@ -44,9 +54,11 @@
     "shiki": "^3.23.0",
     "streamdown": "^2.5.0",
     "unified": "^11.0.5",
+    "vinext": "^1.4.6",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.0.0-rc.4",
     "@genmotion/config": "workspace:*",
     "@tailwindcss/postcss": "^4.3.0",
     "@types/hast": "^3.0.4",
@@ -54,9 +66,14 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5.2.0",
+    "@vitejs/plugin-rsc": "^0.5.39",
+    "cf": "1.0.0-rc.4",
     "esbuild-wasm": "0.28.0",
     "react-grab": "^0.1.47",
     "tailwindcss": "^4.3.0",
-    "typescript": "^5.9.3"
-  }
+    "typescript": "^5.9.3",
+    "vite": "8.3.0"
+  },
+  "type": "module"
 }

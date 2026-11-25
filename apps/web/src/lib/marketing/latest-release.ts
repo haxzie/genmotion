@@ -87,7 +87,14 @@ async function fromGitHub(): Promise<LatestRelease | null> {
   try {
     const res = await fetch(
       `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`,
-      { headers: { accept: "application/vnd.github+json" }, next: { revalidate: 600 } },
+      {
+        // GitHub 403s an API request that carries no User-Agent, and Workers'
+        // fetch sends none (Node's sends a default). This is the last fallback
+        // in the chain, so without it the failure is silent — the download
+        // page just stops naming a version. Generic client name: third party.
+        headers: { accept: "application/vnd.github+json", "user-agent": "genmotion-web" },
+        next: { revalidate: 600 },
+      },
     );
     if (!res.ok) return null;
     const body = (await res.json()) as {
