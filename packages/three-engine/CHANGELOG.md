@@ -1,5 +1,12 @@
 # @genmotion/three-engine
 
+## 0.4.1
+
+### Patch Changes
+
+- Updated dependencies [59fd56c]
+  - @genmotion/shared@0.6.0
+
 ## 0.4.0
 
 ### Minor Changes
