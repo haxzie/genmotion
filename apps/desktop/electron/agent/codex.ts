@@ -195,9 +195,9 @@ function statusFor(item: CodexItem, projectDir: string): string | null {
         case "project_overview":
           return "Reading the timeline";
         case "brand_overview":
-          return "Reading the brand";
+          return "Reading the project";
         case "use_brand_asset":
-          return "Taking a file from the brand";
+          return "Taking a file from the project";
         case "save_asset":
           return "Saving an asset";
         case "download_x_video":

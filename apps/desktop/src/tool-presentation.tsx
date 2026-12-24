@@ -740,14 +740,33 @@ registerToolPresentation({
   },
 
   mcp__genmotion__brand_overview: {
-    labels: { active: "Reading the brand", done: "Read the brand" },
+    labels: { active: "Reading the project", done: "Read the project" },
     icon: BrandGlyph,
     subject: () => undefined,
     body: (part) => <Text value={outputText(part)} />,
   },
 
+  mcp__genmotion__read_project_memory: {
+    labels: { active: "Reading the project's memory", done: "Read the project's memory" },
+    icon: BrandGlyph,
+    subject: () => undefined,
+    body: (part) => <Text value={outputText(part)} />,
+  },
+
+  mcp__genmotion__update_project_memory: {
+    labels: { active: "Updating the project's memory", done: "Updated the project's memory" },
+    icon: BrandGlyph,
+    subject: () => undefined,
+    // What was written, which is the part worth reading back; the tool's own
+    // answer is only a character count.
+    body: (part) => {
+      const text = outputText(part);
+      return text.startsWith("FAILED") ? <Text value={text} tone="warning" /> : <Text value={str(part, "content") ?? text} />;
+    },
+  },
+
   mcp__genmotion__use_brand_asset: {
-    labels: { active: "Taking a brand file", done: "Took a brand file" },
+    labels: { active: "Taking a project file", done: "Took a project file" },
     icon: BrandGlyph,
     subject: (part) => shortPath(str(part, "filename", "file")),
     body: (part) => {

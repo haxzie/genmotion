@@ -116,7 +116,7 @@ function AddMenu({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cx(
-          "flex size-8 items-center justify-center rounded-full bg-surface-raised text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary",
+          "flex size-8 items-center justify-center rounded-full bg-white/[0.06] text-text-secondary transition-colors duration-150 hover:bg-white/10 hover:text-text-primary",
           open && "bg-surface-hover text-text-primary",
         )}
       >
@@ -229,7 +229,7 @@ function AspectDropdown({
         aria-expanded={open}
         title="Aspect ratio"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-8 items-center gap-1.5 rounded-full border border-[#1f1f24] px-2.5 text-[0.857rem] text-text-secondary transition-colors duration-150 hover:border-[#2a2a31] hover:text-text-primary"
+        className="flex h-8 items-center gap-1.5 rounded-full border border-border px-2.5 text-[0.857rem] text-text-secondary transition-colors duration-150 hover:border-border-strong hover:text-text-primary"
       >
         <RatioGlyph width={value.width} height={value.height} className="size-3.5 shrink-0" />
         {value.label}
@@ -319,11 +319,14 @@ export function HeroComposer({
   onShareFolder,
   sharingFolder,
   attachment,
+  placeholder: fixedPlaceholder,
 }: {
   onSubmit: (prompt: string, dims: { width: number; height: number }, files: File[]) => void;
   pending: boolean;
   accessory?: ReactNode;
   defaultAspect?: { width: number; height: number };
+  /** Says where the video will land, in place of the typed-out examples. */
+  placeholder?: string;
   /** Something the prompt will be applied to, shown ahead of the file chips. */
   attachment?: { label: string; thumbnail?: string | null; onRemove: () => void } | null;
   /** "Share a folder" in the `+` menu. Absent on a host with no filesystem to share. */
@@ -340,7 +343,8 @@ export function HeroComposer({
         (r) => r.width === defaultAspect?.width && r.height === defaultAspect?.height,
       ) ?? ASPECT_RATIOS[0],
   );
-  const placeholder = useTypewriter(USE_CASES);
+  const typed = useTypewriter(USE_CASES);
+  const placeholder = fixedPlaceholder ?? typed;
 
   function addFiles(list: FileList | File[] | null) {
     const incoming = Array.from(list ?? []);
@@ -419,10 +423,7 @@ export function HeroComposer({
   }
 
   return (
-    <div className="relative w-full max-w-2xl rounded-2xl">
-      {/* The bloom behind the box. Drawn before the form so the form's own
-          opaque surface covers the middle of it and only the bleed shows. */}
-      {!dragging && <div aria-hidden className="brand-bloom" />}
+    <div className="relative w-full rounded-2xl">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -434,12 +435,10 @@ export function HeroComposer({
           addFiles(e.dataTransfer.files);
         }}
         className={cx(
-          "relative w-full rounded-2xl border bg-surface px-3 py-2.5 shadow-[0_12px_50px_rgba(0,0,0,0.35)] transition-colors duration-150",
-          // Dragging keeps the plain accent treatment: the drop state has to
-          // read as a state, which it can't while the brand edge is lit.
+          "relative w-full rounded-2xl border bg-surface-raised px-3 py-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.25)] transition-colors duration-150",
           dragging
-            ? "border-accent/60 bg-accent/5"
-            : "brand-edge border-transparent",
+            ? "border-accent/60 ring-2 ring-accent/25"
+            : "border-border focus-within:border-border-strong",
         )}
       >
         <input
@@ -485,7 +484,7 @@ export function HeroComposer({
             {files.map((file) => (
               <span
                 key={`${file.name}:${file.size}`}
-                className="inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border border-border bg-surface-raised py-0.5 pl-2 pr-1 text-[0.857rem] text-text-secondary"
+                className="inline-flex max-w-[16rem] items-center gap-1.5 rounded-full border border-border bg-surface-hover py-0.5 pl-2 pr-1 text-[0.857rem] text-text-secondary"
                 title={file.name}
               >
                 <PaperclipIcon className="size-3.5 shrink-0 text-text-tertiary" />

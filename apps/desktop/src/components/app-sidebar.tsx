@@ -1,125 +1,193 @@
+import { useEffect, useState } from "react";
 import { Button, cx } from "@/components/ui";
 import { useUpgrade } from "@/components/upgrade-modal";
 import { AccountMenu } from "./account-menu";
 import { useFeedback } from "./feedback-modal";
+import { api, type RecentProject } from "../api";
+import { useRecentProjectsStore } from "../screens/recent-projects-store";
+import { useTabActive } from "../tabs/active-tab";
 import { hasUpdate } from "../lib/use-update";
 import type { AuthOrganization, AuthUser, UpdateState } from "../../electron/shared";
 
-export type HomeTab = "create" | "projects" | "brands" | "plugins" | "exports" | "settings";
+export type HomeTab = "create" | "projects" | "videos" | "plugins" | "exports" | "settings";
 
 type IconProps = { className?: string };
 
-// Solar "Clapperboard Play" (bold duotone) — https://creativecommons.org/licenses/by/4.0/
-function ClapperboardIcon({ className }: IconProps) {
+/** The sidebar's one icon style: a thin outline, so the labels carry the weight. */
+function LineIcon({ className, children }: IconProps & { children: React.ReactNode }) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path
-        fillRule="evenodd"
-        d="M2 12c0-1.237 0-2.311.026-3.25h19.948C22 9.689 22 10.763 22 12c0 4.714 0 7.071-1.465 8.535C19.072 22 16.714 22 12 22s-7.071 0-8.536-1.465C2 19.072 2 16.714 2 12"
-        clipRule="evenodd"
-        opacity=".5"
-      />
-      <path d="M15 14.5c0-.633-.662-1.06-1.986-1.915c-1.342-.866-2.013-1.299-2.514-.98c-.5.317-.5 1.176-.5 2.895s0 2.578.5 2.896s1.172-.115 2.514-.981C14.338 15.56 15 15.133 15 14.5M12 2c1.845 0 3.33 0 4.54.088L13.098 7.25H8.401l3.5-5.25zM3.464 3.464c1.253-1.252 3.158-1.433 6.631-1.46L6.599 7.25H2.104c.147-1.764.503-2.928 1.36-3.786M21.896 7.25c-.148-1.764-.503-2.928-1.36-3.786c-.598-.597-1.344-.95-2.338-1.16L14.901 7.25z" />
+    <svg
+      className={className}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {children}
     </svg>
   );
 }
 
-// Solar "Widget 4" (bold duotone) — https://creativecommons.org/licenses/by/4.0/
-function GridIcon({ className }: IconProps) {
+function CreateIcon({ className }: IconProps) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M2 6.5c0-2.121 0-3.182.659-3.841S4.379 2 6.5 2s3.182 0 3.841.659S11 4.379 11 6.5s0 3.182-.659 3.841S8.621 11 6.5 11s-3.182 0-3.841-.659S2 8.621 2 6.5" />
-      <path
-        d="M13 17.5c0-2.121 0-3.182.659-3.841S15.379 13 17.5 13s3.182 0 3.841.659S22 15.379 22 17.5s0 3.182-.659 3.841S19.621 22 17.5 22s-3.182 0-3.841-.659S13 19.621 13 17.5m0-11c0-2.121 0-3.182.659-3.841S15.379 2 17.5 2s3.182 0 3.841.659S22 4.379 22 6.5s0 3.182-.659 3.841S19.621 11 17.5 11s-3.182 0-3.841-.659S13 8.621 13 6.5m-11 11c0-2.121 0-3.182.659-3.841S4.379 13 6.5 13s3.182 0 3.841.659S11 15.379 11 17.5s0 3.182-.659 3.841S8.621 22 6.5 22s-3.182 0-3.841-.659S2 19.621 2 17.5"
-        opacity=".5"
-      />
-    </svg>
+    <LineIcon className={className}>
+      <path d="M12 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-6" />
+      <path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12.5 14.3 9 15l.7-3.5z" />
+    </LineIcon>
   );
 }
 
-// A plug, drawn duotone to sit with the Solar icons around it: the prongs
-// solid, the body behind them at half weight.
-function PlugIcon({ className }: IconProps) {
+function ProjectsIcon({ className }: IconProps) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path d="M9.75 2.75a.75.75 0 0 0-1.5 0V8h1.5zm6 0a.75.75 0 0 0-1.5 0V8h1.5z" />
-      <path
-        fillRule="evenodd"
-        d="M5.25 8.75A.75.75 0 0 1 6 8h12a.75.75 0 0 1 .75.75v2.75a6.75 6.75 0 0 1-6 6.71v2.54a.75.75 0 0 1-1.5 0v-2.54a6.75 6.75 0 0 1-6-6.71z"
-        clipRule="evenodd"
-        opacity=".5"
-      />
-    </svg>
+    <LineIcon className={className}>
+      <path d="M3.5 18V6a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.6.8l.9 1.2a2 2 0 0 0 1.6.8h5.3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
+    </LineIcon>
   );
 }
 
-// Solar "Bookmark" (bold duotone) — https://creativecommons.org/licenses/by/4.0/
-// A bookmark rather than a palette or a tag: a brand here is the kept record of
-// a company, which is nearer to a saved thing than to a colour picker.
-function BookmarkIcon({ className }: IconProps) {
+function PluginsIcon({ className }: IconProps) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path
-        d="M4 17.98V9.709c0-3.634 0-5.45 1.172-6.58C6.343 2 8.229 2 12 2s5.657 0 6.828 1.129C20 4.258 20 6.074 20 9.708v8.272c0 2.306 0 3.459-.773 3.871c-1.497.8-4.308-1.88-5.642-2.684C12.809 18.698 12.42 18.5 12 18.5c-.42 0-.809.199-1.585.667c-1.334.804-4.145 3.484-5.642 2.684C4 21.439 4 20.286 4 17.98"
-        opacity=".5"
-      />
-      <path d="M9.25 6a.75.75 0 0 1 .75-.75h4a.75.75 0 0 1 0 1.5h-4a.75.75 0 0 1-.75-.75" />
-    </svg>
+    <LineIcon className={className}>
+      <circle cx="7" cy="7" r="3" />
+      <circle cx="7" cy="17" r="3" />
+      <circle cx="17" cy="17" r="3" />
+      <path d="M17 3.5v7M13.5 7h7" />
+    </LineIcon>
   );
 }
 
-// Solar "Settings Minimalistic" (bold duotone) — https://creativecommons.org/licenses/by/4.0/
+function ExportsIcon({ className }: IconProps) {
+  return (
+    <LineIcon className={className}>
+      <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5" />
+      <path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+    </LineIcon>
+  );
+}
+
 function SettingsIcon({ className }: IconProps) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path
-        fillRule="evenodd"
-        d="M12.428 2c-1.114 0-2.129.6-4.157 1.802l-.686.406C5.555 5.41 4.542 6.011 3.985 7c-.557.99-.557 2.19-.557 4.594v.812c0 2.403 0 3.605.557 4.594s1.57 1.59 3.6 2.791l.686.407C10.299 21.399 11.314 22 12.428 22s2.128-.6 4.157-1.802l.686-.407c2.028-1.2 3.043-1.802 3.6-2.791c.557-.99.557-2.19.557-4.594v-.812c0-2.403 0-3.605-.557-4.594s-1.572-1.59-3.6-2.792l-.686-.406C14.555 2.601 13.542 2 12.428 2"
-        clipRule="evenodd"
-        opacity=".5"
-      />
-      <path d="M12.428 8.25a3.75 3.75 0 1 0 0 7.5a3.75 3.75 0 0 0 0-7.5" />
-    </svg>
+    <LineIcon className={className}>
+      <path d="M4 7h9M19 7h1M4 17h1M11 17h9" />
+      <circle cx="16" cy="7" r="3" />
+      <circle cx="8" cy="17" r="3" />
+    </LineIcon>
   );
 }
 
-// Solar "Download Minimalistic" (bold duotone) — https://creativecommons.org/licenses/by/4.0/
-function DownloadIcon({ className }: IconProps) {
+function HelpIcon({ className }: IconProps) {
   return (
-    <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-      <path
-        d="M3 15c0-1.4 0-2.1.272-2.635a2.5 2.5 0 0 1 1.093-1.093C4.9 11 5.6 11 7 11h10c1.4 0 2.1 0 2.635.272a2.5 2.5 0 0 1 1.092 1.093C21 12.9 21 13.6 21 15v1c0 1.4 0 2.1-.273 2.635a2.5 2.5 0 0 1-1.092 1.092C19.1 20 18.4 20 17 20H7c-1.4 0-2.1 0-2.635-.273a2.5 2.5 0 0 1-1.093-1.092C3 18.1 3 17.4 3 16z"
-        opacity=".5"
-      />
-      <path d="M12.75 3a.75.75 0 0 0-1.5 0v9.19l-1.72-1.72a.75.75 0 1 0-1.06 1.06l3 3a.75.75 0 0 0 1.06 0l3-3a.75.75 0 1 0-1.06-1.06l-1.72 1.72z" />
-    </svg>
+    <LineIcon className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.5M12 16.8v.01" />
+    </LineIcon>
+  );
+}
+
+function FilmIcon({ className }: IconProps) {
+  return (
+    <LineIcon className={className}>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M8 5v14M16 5v14" />
+    </LineIcon>
+  );
+}
+
+function ChevronIcon({ className }: IconProps) {
+  return (
+    <LineIcon className={className}>
+      <path d="m6 9 6 6 6-6" />
+    </LineIcon>
   );
 }
 
 const NAV: readonly { id: HomeTab; label: string; Icon: (props: IconProps) => React.ReactElement }[] = [
-  { id: "create", label: "Create", Icon: ClapperboardIcon },
-  { id: "projects", label: "Projects", Icon: GridIcon },
-  { id: "brands", label: "Brands", Icon: BookmarkIcon },
-  { id: "plugins", label: "Plugins", Icon: PlugIcon },
-  { id: "exports", label: "Exports", Icon: DownloadIcon },
+  { id: "create", label: "Create", Icon: CreateIcon },
+  { id: "projects", label: "Projects", Icon: ProjectsIcon },
+  { id: "videos", label: "Videos", Icon: FilmIcon },
+  { id: "plugins", label: "Plugins", Icon: PluginsIcon },
+  { id: "exports", label: "Exports", Icon: ExportsIcon },
   { id: "settings", label: "Settings", Icon: SettingsIcon },
 ];
 
+/** Every row in the sidebar, nav or project, is this shape. */
+const ROW = cx(
+  "flex h-9 w-full shrink-0 items-center gap-3 rounded-lg px-3 text-left text-[0.929rem]",
+  "outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent/40",
+);
+const ROW_IDLE = "text-text-secondary hover:bg-white/[0.05] hover:text-text-primary";
+
+/** How many projects the sidebar lists; the Videos page has the rest. */
+const RECENT_COUNT = 12;
+
 /**
- * Free-plan nudge, tucked above the account footer.
+ * The latest videos, one click from anywhere on Home.
  *
- * Renders nothing on a paid plan, nothing while the plan is still loading (so
- * it never flashes in and out), and nothing on the Settings tab, which already
- * offers the same upgrade from its Account section — mirrors the web
- * dashboard's `UpgradeCard`, hidden the same way on its own billing page.
+ * Asked again whenever Home comes back to the front or the session's pending
+ * list changes: creating, renaming and deleting a project all write there, so
+ * it doubles as the signal that this list is out of date.
  */
-// Solar "Question Circle" (bold duotone) — https://creativecommons.org/licenses/by/4.0/
-function HelpIcon({ className }: IconProps) {
+function RecentProjects({ onOpen }: { onOpen: (dir: string) => void }) {
+  const [projects, setProjects] = useState<RecentProject[]>([]);
+  const [expanded, setExpanded] = useState(true);
+  const pending = useRecentProjectsStore((s) => s.pending);
+  const tabActive = useTabActive();
+
+  useEffect(() => {
+    if (!tabActive) return;
+    let live = true;
+    void api
+      .recentProjects({ offset: 0, limit: RECENT_COUNT })
+      .then((page) => {
+        if (live) setProjects(page.items);
+      })
+      .catch(() => {
+        // Keep the list it already had, which is still true enough to click.
+      });
+    return () => {
+      live = false;
+    };
+  }, [tabActive, pending]);
+
+  if (projects.length === 0) return null;
+
   return (
-    <svg viewBox="0 0 24 24" className={className} fill="currentColor" aria-hidden>
-      <path opacity="0.5" d="M22 12c0 5.523-4.477 10-10 10S2 17.523 2 12 6.477 2 12 2s10 4.477 10 10Z" />
-      <path d="M12 16.5a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm-2.9-6.3a.75.75 0 0 0 1.5 0c0-.8.6-1.45 1.4-1.45s1.4.65 1.4 1.45c0 .5-.3.8-.9 1.2-.7.5-1.65 1.15-1.65 2.6a.75.75 0 0 0 1.5 0c0-.65.35-.95 1-1.4.7-.5 1.55-1.1 1.55-2.4A2.9 2.9 0 0 0 12 7.3a2.9 2.9 0 0 0-2.9 2.9Z" />
-    </svg>
+    <>
+      <div className="mx-3 my-4 h-px shrink-0 bg-border" />
+      <button
+        type="button"
+        onClick={() => setExpanded((v) => !v)}
+        aria-expanded={expanded}
+        className="mb-1 flex h-6 shrink-0 items-center gap-1 self-start rounded px-3 text-[0.857rem] text-text-tertiary outline-none transition-colors hover:text-text-secondary focus-visible:ring-2 focus-visible:ring-accent/40"
+      >
+        Recent
+        <ChevronIcon
+          className={cx("size-3.5 transition-transform duration-150", !expanded && "-rotate-90")}
+        />
+      </button>
+      {expanded &&
+        projects.map((project) => (
+          <button
+            key={project.dir}
+            type="button"
+            title={project.name}
+            onClick={() => onOpen(project.dir)}
+            className={cx(ROW, ROW_IDLE)}
+          >
+            <span className="flex h-5 w-[30px] shrink-0 items-center justify-center overflow-hidden rounded-[3px] bg-white/[0.08] text-text-tertiary">
+              {project.thumbnail ? (
+                <img src={project.thumbnail} alt="" draggable={false} className="size-full object-cover" />
+              ) : (
+                <FilmIcon className="size-3" />
+              )}
+            </span>
+            <span className="truncate">{project.name}</span>
+          </button>
+        ))}
+    </>
   );
 }
 
@@ -130,14 +198,22 @@ function HelpButton() {
     <button
       type="button"
       onClick={() => openFeedback("help")}
-      className="mb-1 flex h-9 w-full items-center gap-2.5 rounded-md px-3 text-[0.929rem] text-text-secondary transition-colors hover:bg-surface-hover hover:text-text-primary"
+      className={cx(ROW, ROW_IDLE, "mb-1")}
     >
-      <HelpIcon className="size-4 shrink-0 text-text-tertiary" />
+      <HelpIcon className="size-[18px] shrink-0" />
       Help &amp; feedback
     </button>
   );
 }
 
+/**
+ * Free-plan nudge, tucked above the account footer.
+ *
+ * Renders nothing on a paid plan, nothing while the plan is still loading (so
+ * it never flashes in and out), and nothing on the Settings tab, which already
+ * offers the same upgrade from its Account section — mirrors the web
+ * dashboard's `UpgradeCard`, hidden the same way on its own billing page.
+ */
 function UpgradeCard({ hidden }: { hidden: boolean }) {
   const { plan, trial, openUpgrade } = useUpgrade();
   if (hidden || plan?.id !== "free") return null;
@@ -180,6 +256,7 @@ function UpgradeCard({ hidden }: { hidden: boolean }) {
 export function AppSidebar({
   tab,
   onSelect,
+  onOpenProject,
   user,
   organization,
   update,
@@ -187,18 +264,15 @@ export function AppSidebar({
 }: {
   tab: HomeTab;
   onSelect: (tab: HomeTab) => void;
+  onOpenProject: (dir: string) => void;
   user: AuthUser;
   organization: AuthOrganization | null;
   update: UpdateState;
   onOpenUpdate: () => void;
 }) {
   return (
-    <aside className="flex w-56 shrink-0 flex-col bg-background pb-3 pl-3">
-      <div className="px-2 pb-4 pt-1">
-        <img src="/logo.svg" alt="GenMotion" className="size-5 rounded-[5px]" />
-      </div>
-
-      <nav className="flex flex-col gap-0.5">
+    <aside className="flex w-68 shrink-0 flex-col bg-black px-3 pb-4 pt-2">
+      <nav className="flex shrink-0 flex-col gap-1">
         {NAV.map(({ id, label, Icon }) => {
           const active = tab === id;
           return (
@@ -207,14 +281,7 @@ export function AppSidebar({
               type="button"
               onClick={() => onSelect(id)}
               aria-current={active ? "page" : undefined}
-              className={cx(
-                "flex h-9 items-center gap-2.5 rounded-md px-3 text-[0.95rem]",
-                "transition-colors duration-150 outline-none",
-                "focus-visible:ring-2 focus-visible:ring-accent/40",
-                active
-                  ? "bg-surface-raised text-text-primary"
-                  : "text-text-secondary hover:bg-surface-raised hover:text-text-primary",
-              )}
+              className={cx(ROW, active ? "bg-surface-hover text-text-primary" : ROW_IDLE)}
             >
               <Icon className="size-[18px] shrink-0" />
               {label}
@@ -223,7 +290,10 @@ export function AppSidebar({
         })}
       </nav>
 
-      <div className="flex-1" />
+      {/* Takes the slack, and scrolls on its own so the footer stays put. */}
+      <div className="mb-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <RecentProjects onOpen={onOpenProject} />
+      </div>
 
       {hasUpdate(update) && (
         <button
@@ -247,7 +317,7 @@ export function AppSidebar({
       <HelpButton />
       <UpgradeCard hidden={tab === "settings"} />
 
-      <div className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
+      <div className="flex items-center gap-2.5 rounded-md px-2.5 py-1.5">
         <AccountMenu user={user} organization={organization} placement="up" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[0.857rem] text-text-secondary">

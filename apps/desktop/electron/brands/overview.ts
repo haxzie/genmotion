@@ -1,6 +1,6 @@
 import path from "node:path";
 import fs from "node:fs/promises";
-import { BRAND_DIRS, BRAND_DOC, type BrandDir } from "@genmotion/shared";
+import { BRAND_DIRS, BRAND_DOC, hasBrandIdentity, type BrandDir } from "@genmotion/shared";
 import { readBrandNotes } from "./manifest";
 import { brandDir } from "./paths";
 import { resolveBrand } from "./resolve";
@@ -44,7 +44,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
     // Said plainly, with the next move, because the agent cannot tell the
     // difference between "no brand" and "the tool failed" otherwise — and the
     // right behaviour without one is to ask, not to invent a palette.
-    const out = ["No brand is attached to this project.", ""];
+    const out = ["This video is not in a shared project, so there are no shared instructions, files or brand.", ""];
     // The brands this machine *has* matter here more than they look like they
     // should. The common case is a user who already set up their brand months
     // ago, says "make this for Acme", and gets asked for hex values anyway
@@ -57,7 +57,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
       .map((b) => b.name);
     if (names.length) {
       out.push(
-        `This machine has ${names.length === 1 ? "a brand" : "brands"} set up: ${names.map((n) => `**${n}**`).join(", ")}. If the video is for one of them, say so and ask the user to pick it from the Brand control in the composer — then everything about its identity is exact and you do not have to ask for any of it.`,
+        `This machine has ${names.length === 1 ? "a shared project" : "shared projects"} set up: ${names.map((n) => `**${n}**`).join(", ")}. If the video belongs to one of them, say so and ask the user to pick it from the Project control in the composer, which brings its instructions, files and brand with it.`,
         "",
       );
     }
@@ -76,6 +76,14 @@ export async function brandOverview(projectDir: string): Promise<string> {
   out.push(`Folder: ${dir} (readable; you cannot write into it)`);
   out.push("");
 
+  if (brand.instructions) {
+    out.push("## Instructions for every video in it", "", brand.instructions, "");
+  }
+
+  // Four headings each saying "none" would read as a brand with everything
+  // missing, when the project simply is not about one.
+  const identity = hasBrandIdentity(brand);
+
   if (brand.colors.length) {
     out.push("## Colours — use these exactly");
     out.push("");
@@ -83,7 +91,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
       out.push(`- \`${c.hex}\` — ${c.role}${c.name ? `, "${c.name}"` : ""}${c.source === "import" ? " (guessed from their site, so worth confirming)" : ""}`);
     }
     out.push("");
-  } else {
+  } else if (identity) {
     out.push("## Colours");
     out.push("");
     out.push("None recorded. Ask for them; do not sample a colour from a screenshot.");
@@ -117,7 +125,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
       "These are already copied into the project under `assets/brand/` and are in `components/brand.ts` as `LOGO`. Use one. Never redraw, trace or generate a mark.",
     );
     out.push("");
-  } else {
+  } else if (identity) {
     out.push("## Logos");
     out.push("");
     out.push("None. Set the brand's name as a wordmark in the display face, and say that is what you did.");
@@ -141,7 +149,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
     out.push("");
   }
 
-  out.push("## Files in the brand folder");
+  out.push("## Files in the shared project folder");
   out.push("");
   let any = false;
   for (const { dir: sub, label, what } of BRAND_DIRS) {
@@ -153,7 +161,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
     for (const f of files) out.push(`- \`${f.rel}\` (${size(f.bytes)})`);
     out.push("");
   }
-  if (!any) out.push("Empty apart from the brand's own record. Nothing to bring in.", "");
+  if (!any) out.push("No files yet. Nothing to bring in.", "");
 
   if (brand.thirdParty) {
     out.push(
@@ -163,7 +171,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
   }
 
   out.push(
-    "Bring any of these into the project with `use_brand_asset`, then import the path it returns. Do not reach across to the brand folder from scene code.",
+    "Bring any of these into the video with `use_brand_asset`, then import the path it returns. Do not reach across to the brand folder from scene code.",
   );
   return out.join("\n");
 }
@@ -172,7 +180,7 @@ export async function brandOverview(projectDir: string): Promise<string> {
  * Copy one file out of the brand folder into the project.
  *
  * Validated at both ends: the brand-folder path must stay inside the brand
- * folder and must name one of the four subfolders, and the project-side write
+ * folder and must name one of its subfolders, and the project-side write
  * goes through the same `saveAssetBytes` every other asset does, so the
  * filename sanitising, the collision loop and the containment check are the
  * ones already in use rather than a second copy of them.
@@ -183,7 +191,7 @@ export async function useBrandAsset(
   filename?: string,
 ): Promise<string> {
   const attached = await resolveBrand(projectDir);
-  if (!attached) throw new Error("No brand is attached to this project, so there is nothing to copy from.");
+  if (!attached) throw new Error("This video is not in a shared project, so there is nothing to copy from.");
 
   // Normalised before it is judged, so `logos/../../.ssh/id_rsa` is rejected
   // as what it resolves to rather than accepted as what it is spelled.

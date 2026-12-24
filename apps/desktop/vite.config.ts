@@ -47,6 +47,10 @@ export default defineConfig({
   // Public assets the reused components reference by absolute path.
   publicDir: path.resolve(root, "public"),
   resolve: {
+    // The web app is on its own React version, and a package its components
+    // import can resolve from there and bring that copy along. Two Reacts in
+    // one page is a null dispatcher: the window renders nothing at all.
+    dedupe: ["react", "react-dom"],
     // Order matters: the specific shims must win over the `@/` catch-all.
     alias: [
       // Next-only modules the editor components touch.

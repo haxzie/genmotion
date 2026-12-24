@@ -166,6 +166,42 @@ describe("the brand block", () => {
     }
   });
 
+  it("carries the project's memory and says how to keep it, on both harnesses", () => {
+    const empty = buildSystemPrompt([], null, "three", [], brand);
+    expect(empty).toContain("## Project memory");
+    expect(empty).toContain("It is empty so far.");
+    expect(empty).toContain("update_project_memory");
+    const kept = { ...brand, memory: "- Dark, grainy, one accent colour" };
+    for (const prompt of [buildSystemPrompt([], null, "three", [], kept), buildCodexPreamble([], null, "three", [], kept)]) {
+      expect(prompt).toContain("<project_memory>\n- Dark, grainy, one accent colour\n</project_memory>");
+    }
+    // A video in no project has no memory to speak of.
+    expect(buildSystemPrompt([], null, "three", [])).not.toContain("## Project memory");
+  });
+
+  it("carries the shared project's instructions and files, on both harnesses", () => {
+    const shared = {
+      ...brand,
+      manifest: { ...brand.manifest, colors: [], fonts: [], logos: [], instructions: "Under 30 seconds." },
+      logos: [],
+      files: ["files/brief.md"],
+    };
+    for (const engine of ["react", "three", "hyperframes"] as const) {
+      for (const prompt of [
+        buildSystemPrompt([], null, engine, [], shared),
+        buildCodexPreamble([], null, engine, [], shared),
+      ]) {
+        expect(prompt).toContain("The shared project this video belongs to: Acme");
+        expect(prompt).toContain("Under 30 seconds.");
+        expect(prompt).toContain("files/brief.md");
+        // No palette recorded, so none may be claimed, and the standing
+        // "research the brand" rule has to stay live.
+        expect(prompt).not.toContain("do not research it");
+        expect(prompt).not.toContain("no logo file");
+      }
+    }
+  });
+
   it("reaches Codex too, which has no system prompt of its own", () => {
     for (const engine of ["react", "three", "hyperframes"] as const) {
       const preamble = buildCodexPreamble([], null, engine, [], brand);

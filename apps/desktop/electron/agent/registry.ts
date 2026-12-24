@@ -61,6 +61,20 @@ function storedEffort(settings: Settings, harness: HarnessId): EffortLevel {
  * `force` is the picker's Retry: re-ask every harness for its models now,
  * ignoring both the cache and the cooldown after a failure.
  */
+/**
+ * Which harness the next turn runs on, without reading the model list.
+ *
+ * `harnessState` asks each harness for its models, which can mean starting
+ * the CLI just to answer. This is for a caller that needs only the name.
+ */
+export async function activeHarnessId(): Promise<HarnessId> {
+  const detected = await detectAgents();
+  const stored = storedHarness(await readSettings());
+  const installed = (id: string) => detected.some((agent) => agent.id === id && agent.installed);
+  return ((stored && installed(stored) ? stored : detected.find((agent) => agent.installed)?.id) ??
+    DEFAULT) as HarnessId;
+}
+
 export async function harnessState(force = false): Promise<HarnessState> {
   const detected = await detectAgents();
   const missing: Record<string, string> = {

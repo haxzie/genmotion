@@ -602,6 +602,9 @@ function registerIpc(): void {
     // Grants belong to a project. Leaving them behind would silently hand them
     // to whatever project is later created at the same path.
     await import("./agent/read-roots").then((m) => m.clearReadRoots(dir));
+    // Same for the shared project it was in: folder names are reused, and a new
+    // video should not be born into a project nobody picked.
+    await import("./brands/store").then((m) => m.attachBrand(dir, null)).catch(() => {});
     return { deleted: true };
   });
 
@@ -638,6 +641,11 @@ function registerIpc(): void {
     if (typeof dir !== "string") throw new Error("Expected a project folder");
     const { duplicateProject } = await import("./duplicate");
     const copy = await duplicateProject(dir);
+    // The copy stays in the project the original is in, with the same
+    // instructions, files and brand behind its next turn.
+    const { attachedBrandId } = await import("./brands/store");
+    const brandId = await attachedBrandId(dir).catch(() => null);
+    if (brandId) await attachBrandOnCreate(copy.dir, brandId);
     track("project_duplicated");
     return openSession(copy.dir);
   });

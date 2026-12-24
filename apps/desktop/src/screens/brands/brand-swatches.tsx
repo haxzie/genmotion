@@ -1,5 +1,5 @@
 import { cx } from "@/components/ui";
-import type { BrandColor, BrandLogo } from "@genmotion/shared";
+import { brandIcon, type BrandColor, type BrandManifest } from "@genmotion/shared";
 import { LogoTile } from "./logo-image";
 
 /**
@@ -17,23 +17,25 @@ export function brandAssetUrl(brandId: string, file: string): string {
   return `${window.__GM_API_URL__}/api/brands/${encodeURIComponent(brandId)}/asset/${path}`;
 }
 
-/** The brand's mark, or its initials. Never a placeholder logo. */
+/** The project's icon, or its initials. Never a placeholder logo. */
 export function BrandMark({
-  id,
-  name,
-  logos,
+  brand,
   className,
 }: {
-  id: string;
-  name: string;
-  logos: BrandLogo[];
+  brand: Pick<BrandManifest, "id" | "name" | "icon" | "logos">;
   className?: string;
 }) {
-  // The wordmark is the wrong shape for a square tile, and an icon is drawn to
-  // be small, so the preference order is icon, mark, then whatever there is.
-  const logo = logos.find((l) => l.variant === "icon") ?? logos.find((l) => l.variant === "mark") ?? logos[0];
-  if (!logo) {
-    const initials = name
+  const icon = brandIcon(brand);
+  if (icon && "emoji" in icon) {
+    return (
+      // Sized off the box, because this is drawn anywhere from 15px up.
+      <span className={cx("flex items-center justify-center [container-type:size]", className)}>
+        <span className="text-[80cqh] leading-none">{icon.emoji}</span>
+      </span>
+    );
+  }
+  if (!icon) {
+    const initials = brand.name
       .split(/\s+/)
       .slice(0, 2)
       .map((word) => word[0] ?? "")
@@ -53,7 +55,7 @@ export function BrandMark({
   }
   // The ground is picked from the mark itself — see `logo-image.tsx`. On the
   // app's own surface a near-black mark like Stripe's was simply not there.
-  return <LogoTile src={brandAssetUrl(id, logo.file)} className={cx("rounded-lg", className)} />;
+  return <LogoTile src={brandAssetUrl(brand.id, icon.file)} className={cx("rounded-lg", className)} />;
 }
 
 /**

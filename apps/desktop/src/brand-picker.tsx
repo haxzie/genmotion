@@ -7,7 +7,8 @@ import { BrandMark, Swatches } from "./screens/brands/brand-swatches";
 import { useTabsStore } from "./tabs/tabs-store";
 
 /**
- * Which brand this video is for.
+ * Which project this video belongs to, and so which instructions, files and
+ * brand the agent works from.
  *
  * Sits with the harness, engine and folder pickers rather than being an
  * attachment chip, because that is what it is: a setting on the video, in the
@@ -16,16 +17,17 @@ import { useTabsStore } from "./tabs/tabs-store";
  * should not be invisible while the agent is building from it.
  *
  * Two modes, one component. With a `projectId` it reads and writes the real
- * attachment through the loopback, taking effect on the next turn. Without one
+ * attachment through the loopback, taking effect on the next turn, and only
+ * once: a video that has a project shows it locked. Without one
  * — the start screen, where no project exists yet — it holds the choice in a
  * store and the create call carries it, so nothing is written for somebody who
  * browses the list and types nothing.
  */
 
-function BookmarkIcon({ className }: { className?: string }) {
+function FolderIcon({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M6 4h12v16l-6-4-6 4z" />
+      <path d="M3.5 18V6a2 2 0 0 1 2-2h3.6a2 2 0 0 1 1.6.8l.9 1.2a2 2 0 0 0 1.6.8h5.3a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z" />
     </svg>
   );
 }
@@ -53,25 +55,52 @@ function Row({
       onClick={onPick}
       className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-surface-hover"
     >
-      <BrandMark id={brand.id} name={brand.name} logos={brand.logos} className="size-7 shrink-0" />
+      <BrandMark brand={brand} className="size-7 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-[0.929rem] text-text-primary">{brand.name}</span>
-        <span className="mt-0.5 block">
-          <Swatches colors={brand.colors} max={5} />
-        </span>
+        {brand.colors.length > 0 && (
+          <span className="mt-0.5 block">
+            <Swatches colors={brand.colors} max={5} />
+          </span>
+        )}
       </span>
       {selected && <CheckIcon className="size-3.5 shrink-0 text-accent" />}
     </button>
   );
 }
 
+/**
+ * The project, where it is settled: said, not offered.
+ *
+ * On a project's own page, and in the editor once a video has one. Its
+ * instructions and files have shaped the video by then, so there is no menu.
+ */
+export function LockedProject({ project }: { project: BrandSummary }) {
+  return (
+    <div
+      title={`In ${project.name}`}
+      className="flex h-8 min-w-0 items-center gap-1.5 px-2.5 text-[0.929rem] text-text-secondary"
+    >
+      <BrandMark brand={project} className="size-[1.1rem]" />
+      <span className="min-w-0 max-w-56 truncate">{project.name}</span>
+      <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-text-tertiary" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" role="img" aria-label="Locked">
+        <rect x="5" y="11" width="14" height="9" rx="2" />
+        <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+      </svg>
+    </div>
+  );
+}
+
 export function BrandPicker({
   placement = "up",
   projectId = null,
+  bare,
 }: {
   placement?: "up" | "down";
   /** The editor's project. Null on the start screen, where none exists yet. */
   projectId?: string | null;
+  /** Words and a chevron, for the row under the start screen's composer. */
+  bare?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -111,32 +140,48 @@ export function BrandPicker({
     setOpen(false);
   };
 
-  /** Send the user to the Brands tab, to build one or to edit this one. */
+  /** Send the user to the Projects screen, for the list or for this one. */
   const openBrands = (id: string | null) => {
     setOpen(false);
     activate("home");
     setBrandId(id);
-    setHomeView("brands");
+    setHomeView("projects");
   };
 
+  if (projectId) {
+    // Nothing until it is known: "No project" over a video that has one would
+    // be a menu that should not open.
+    if (attached.isLoading) return <div className="h-8" />;
+    if (attached.brand) return <LockedProject project={attached.brand} />;
+  }
+
   return (
-    <div ref={ref} className="relative shrink-0">
+    // Bare shares a row as narrow as the chat panel, so a long name gives way.
+    <div ref={ref} className={cx("relative", bare ? "min-w-0" : "shrink-0")}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        title={selected ? `Made for ${selected.name}` : "Pick the brand this video is for"}
+        disabled={attached.attach.isPending}
+        title={selected ? `In ${selected.name}` : "Pick the project this video belongs to"}
         className={cx(
-          "flex h-8 items-center gap-1.5 rounded-full px-2 text-[0.786rem] transition-colors",
-          "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
-          open && "bg-surface-hover text-text-primary",
+          "flex h-8 max-w-full items-center gap-1.5 rounded-full transition-colors",
+          bare
+            ? "px-2.5 text-[0.929rem] text-text-primary hover:bg-white/[0.06]"
+            : "px-2 text-[0.786rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+          open && (bare ? "bg-white/[0.06]" : "bg-surface-hover text-text-primary"),
         )}
       >
         {selected ? (
-          <BrandMark id={selected.id} name={selected.name} logos={selected.logos} className="size-[1.1rem]" />
+          <BrandMark brand={selected} className="size-[1.1rem]" />
         ) : (
-          <BookmarkIcon className="size-[0.95rem] shrink-0" />
+          !bare && <FolderIcon className="size-[0.95rem] shrink-0" />
         )}
-        <span className="max-w-32 truncate">{selected?.name ?? "Brand"}</span>
+        <span className={cx("min-w-0 truncate", bare ? "max-w-56" : "max-w-32")}>{selected?.name ?? (projectId ? "No project" : "Project")}</span>
+        {bare && (
+          <svg viewBox="0 0 16 16" className={cx("size-3.5 shrink-0 text-text-tertiary transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <path d="M4 6.5L8 10.5 12 6.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
       </button>
 
       {open && (
@@ -147,21 +192,21 @@ export function BrandPicker({
           )}
         >
           <p className="px-3 pb-1 pt-2.5 text-[0.72rem] uppercase tracking-wider text-text-tertiary">
-            Make this for
+            Project
           </p>
 
           {(brands?.length ?? 0) === 0 ? (
             <div className="px-3 pb-2">
               <p className="text-[0.786rem] leading-snug text-text-tertiary">
-                A brand holds a company{"’"}s real logo, exact colours and typefaces. Attach one and
-                the agent starts on-brand instead of asking you for hex values.
+                A project holds instructions, files and a brand. Put a video in one and the agent
+                works from all of it.
               </p>
               <button
                 type="button"
                 onClick={() => openBrands(null)}
                 className="mt-2 text-[0.786rem] text-accent hover:underline"
               >
-                Create a brand
+                Create a project
               </button>
             </div>
           ) : (
@@ -172,9 +217,9 @@ export function BrandPicker({
                 className="flex w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-surface-hover"
               >
                 <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-surface text-text-tertiary">
-                  <BookmarkIcon className="size-3.5" />
+                  <FolderIcon className="size-3.5" />
                 </span>
-                <span className="min-w-0 flex-1 truncate text-[0.929rem] text-text-primary">No brand</span>
+                <span className="min-w-0 flex-1 truncate text-[0.929rem] text-text-primary">No project</span>
                 {!selected && <CheckIcon className="size-3.5 shrink-0 text-accent" />}
               </button>
               {brands!.map((brand) => (
@@ -195,7 +240,7 @@ export function BrandPicker({
                 onClick={() => openBrands(selected.id)}
                 className="text-[0.786rem] text-text-secondary hover:text-text-primary"
               >
-                Edit {selected.name}
+                Open {selected.name}
               </button>
             ) : (
               (brands?.length ?? 0) > 0 && (
@@ -204,7 +249,7 @@ export function BrandPicker({
                   onClick={() => openBrands(null)}
                   className="text-[0.786rem] text-text-secondary hover:text-text-primary"
                 >
-                  Manage brands
+                  All projects
                 </button>
               )
             )}

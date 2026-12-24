@@ -321,11 +321,15 @@ function TemplateCard({
           "absolute right-2 top-2 flex h-8 items-center gap-1.5 rounded-full pl-2 pr-3",
           // Dark rather than a light frost: a poster can be any colour, and a
           // white pill vanished on every pale one.
-          "border text-[0.857rem] font-medium text-white backdrop-blur-xl",
+          "border text-[0.857rem] font-medium text-white",
           "transition-all duration-150 outline-none focus-visible:ring-2 focus-visible:ring-accent/60",
           added
-            ? "border-green-strong/40 bg-green/85 opacity-100"
-            : "border-white/15 bg-black/65 opacity-0 hover:bg-black/85 group-hover:opacity-100 focus-visible:opacity-100",
+            ? "border-green-strong/40 bg-green/85 opacity-100 backdrop-blur-xl"
+            : // Blurred only while it shows. A backdrop blur puts what is
+              // under it on layers of its own, even at opacity 0, and twelve
+              // hidden ones held ~75MB of tiles in the page and as much again
+              // in the GPU process.
+              "border-white/15 bg-black/65 opacity-0 hover:bg-black/85 group-hover:opacity-100 group-hover:backdrop-blur-xl focus-visible:opacity-100 focus-visible:backdrop-blur-xl",
         )}
       >
         {added ? (

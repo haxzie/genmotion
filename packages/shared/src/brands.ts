@@ -17,6 +17,15 @@ import { z } from "zod";
  * that source, and the app generates the module from it.
  */
 
+/*
+ * In the app this is called a **Project**: instructions, files and a brand,
+ * shared by every video made inside it. "Brand" stayed as the name in code and
+ * on disk because the folders already exist on people's machines, and because
+ * "project" in this codebase already means one video's folder. A project with
+ * no brand values at all is ordinary, so nothing may assume there are any:
+ * see `hasBrandIdentity`.
+ */
+
 /**
  * A file inside the brand folder. Relative, forward-slashed, contained.
  *
@@ -132,6 +141,17 @@ export const brandLogoSchema = z.object({
   source: valueSource,
 });
 
+/**
+ * What stands for the project wherever it is drawn small: an emoji, or one of
+ * its own files. Absent means the app picks from the logos, see `brandIcon`.
+ */
+export const brandIconSchema = z.union([
+  // Long enough for a family or a flag, which are many code points joined.
+  z.object({ emoji: z.string().min(1).max(32) }),
+  z.object({ file: brandRelativePath }),
+]);
+export type BrandIcon = z.infer<typeof brandIconSchema>;
+
 /** Slug rules, matching a project folder's: this is also the folder name. */
 export const BRAND_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -141,6 +161,7 @@ export const brandManifestSchema = z.object({
   id: z.string().min(1).max(64).regex(BRAND_ID_PATTERN, "must be a lowercase slug"),
   name: z.string().min(1).max(120),
   site: z.string().url().optional(),
+  icon: brandIconSchema.optional(),
   colors: z.array(brandColorSchema).max(24).default([]),
   fonts: z.array(brandFontSchema).max(8).default([]),
   logos: z.array(brandLogoSchema).max(16).default([]),
@@ -153,6 +174,12 @@ export const brandManifestSchema = z.object({
    * renders it.
    */
   description: z.string().max(600).optional(),
+  /**
+   * Standing instructions for every video in the project, in the user's own
+   * words. Put in front of the agent on every turn, so the cap is what keeps
+   * one from crowding out the conversation; anything longer is a file.
+   */
+  instructions: z.string().max(20_000).optional(),
   /** How the brand talks, in the user's own words. Read, not parsed. */
   voice: z.string().max(2000).optional(),
   /**
@@ -187,6 +214,7 @@ export const BRAND_DOC = "BRAND.md";
  * that must not drift.
  */
 export const BRAND_DIRS = [
+  { dir: "files", label: "Files", what: "Briefs, scripts, data and documents the videos should draw on." },
   { dir: "logos", label: "Logos", what: "The real mark, wordmark and lockup files. SVG where there is one." },
   { dir: "fonts", label: "Fonts", what: "Licensed faces, as otf, ttf or woff2." },
   { dir: "references", label: "References", what: "Videos, posters and screenshots of work that is on-brand." },
@@ -194,12 +222,30 @@ export const BRAND_DIRS = [
 ] as const;
 export type BrandDir = (typeof BRAND_DIRS)[number]["dir"];
 
+/** Whether a project records any identity, or is only instructions and files. */
+export function hasBrandIdentity(brand: Pick<BrandManifest, "colors" | "fonts" | "logos">): boolean {
+  return brand.colors.length > 0 || brand.fonts.length > 0 || brand.logos.length > 0;
+}
+
+/**
+ * The icon to draw: the one somebody chose, or else the most symbol-like logo.
+ * A wordmark is last because it has to shrink to fit a square.
+ */
+export function brandIcon(brand: Pick<BrandManifest, "icon" | "logos">): BrandIcon | null {
+  if (brand.icon) return brand.icon;
+  const logo =
+    brand.logos.find((l) => l.variant === "mark") ?? brand.logos.find((l) => l.variant === "icon") ?? brand.logos[0];
+  return logo ? { file: logo.file } : null;
+}
+
 /** A brand as the renderer lists it: the manifest plus what is on disk. */
 export interface BrandSummary extends BrandManifest {
   /** Absolute, for "Reveal in Finder" and for the prompt's folder line. */
   dir: string;
   /** Files per subfolder, so a card can say "3 logos, 12 references". */
   counts: Record<BrandDir, number>;
+  /** Videos made inside it. */
+  videoCount: number;
   /** Epoch ms a project last had this brand attached. Absent until one has. */
   lastUsedAt?: number;
 }

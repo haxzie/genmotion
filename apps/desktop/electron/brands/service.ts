@@ -8,6 +8,7 @@ import {
   type BrandSummary,
 } from "@genmotion/shared";
 import type { ProjectSession } from "../project-session";
+import type { RecentProject } from "../shared";
 import {
   BrandError,
   createBrand,
@@ -21,7 +22,7 @@ import {
 import type { AcceptedInspection } from "./import";
 import { brandDir } from "./paths";
 import { syncBrandIntoProject } from "./project-sync";
-import { attachBrand, attachedBrandId, forgetBrand, lastUsedByBrand } from "./store";
+import { attachBrand, attachedBrandId, dirsByBrand, forgetBrand, lastUsedByBrand } from "./store";
 
 /**
  * What the Brands screen talks to.
@@ -38,6 +39,8 @@ import { attachBrand, attachedBrandId, forgetBrand, lastUsedByBrand } from "./st
 /** A brand with everything the detail panel needs, in one request. */
 export interface BrandDetail extends BrandSummary {
   files: Record<BrandDir, BrandFileView[]>;
+  /** `MEMORY.md`, what the agent has noted about the project. Empty if none. */
+  memory: string;
 }
 
 export interface BrandFileView {
@@ -110,7 +113,7 @@ async function filesIn(id: string): Promise<Record<BrandDir, BrandFileView[]>> {
 }
 
 export async function listBrandsForUi(): Promise<BrandSummary[]> {
-  const brands = await listBrands(await lastUsedByBrand());
+  const brands = await listBrands(await lastUsedByBrand(), await dirsByBrand());
   // Most recently used first, then alphabetical: the brand someone is working
   // on this week is the one they are looking for, and a brand never used yet
   // should not be buried by one from months ago.
@@ -119,8 +122,15 @@ export async function listBrandsForUi(): Promise<BrandSummary[]> {
 
 export async function readBrandForUi(id: string): Promise<BrandDetail> {
   const lastUsed = await lastUsedByBrand();
-  const summary = await summariseBrand(id, lastUsed[id]);
-  return { ...summary, files: await filesIn(id) };
+  const summary = await summariseBrand(id, lastUsed[id], (await dirsByBrand())[id]);
+  const { readMemory } = await import("./memory");
+  return { ...summary, files: await filesIn(id), memory: await readMemory(id) };
+}
+
+/** The videos made inside a project, as the cards the Videos screen draws. */
+export async function videosInProject(id: string): Promise<{ videos: RecentProject[] }> {
+  const { describeProjects } = await import("../recents");
+  return { videos: await describeProjects((await dirsByBrand())[id] ?? []) };
 }
 
 /* ------------------------------------------------------------------- write */
@@ -129,6 +139,8 @@ export async function createBrandForUi(input: {
   name?: string;
   site?: string;
   description?: string;
+  instructions?: string;
+  icon?: BrandManifest["icon"];
   thirdParty?: boolean;
   /**
    * What the user ticked in the import dialog, applied in the same call.
@@ -143,6 +155,8 @@ export async function createBrandForUi(input: {
     name: (input.name ?? "").trim(),
     ...(input.site ? { site: input.site } : {}),
     ...(input.description ? { description: input.description } : {}),
+    ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
+    ...(input.icon ? { icon: input.icon } : {}),
     ...(input.thirdParty === undefined ? {} : { thirdParty: input.thirdParty }),
   });
   if (input.accepted) {
@@ -163,10 +177,21 @@ export async function createBrandForUi(input: {
  * change without the folder moving.
  */
 type BrandPatch = Partial<
-  Pick<BrandManifest, "name" | "site" | "description" | "colors" | "fonts" | "logos" | "voice" | "thirdParty">
->;
+  Pick<BrandManifest, "name" | "site" | "description" | "instructions" | "colors" | "fonts" | "logos" | "voice" | "thirdParty">
+> & {
+  /** `null` goes back to the logo: JSON has no way to send `undefined`. */
+  icon?: BrandManifest["icon"] | null;
+  /** The whole of `MEMORY.md`. A file of its own, not a manifest field. */
+  memory?: string;
+};
 
-export async function updateBrandForUi(id: string, patch: BrandPatch): Promise<BrandDetail> {
+export async function updateBrandForUi(id: string, { memory, ...patch }: BrandPatch): Promise<BrandDetail> {
+  if (typeof memory === "string") {
+    const { writeMemory } = await import("./memory");
+    await writeMemory(id, memory);
+    // Memory alone changes nothing in `brand.json` or in the videos' copies.
+    if (Object.keys(patch).length === 0) return readBrandForUi(id);
+  }
   const current = await readBrand(id);
   // Parsed rather than spread straight in: this arrives from the renderer, and
   // the schema is what keeps a hand-typed hex or a path with `..` in it out of
@@ -177,6 +202,7 @@ export async function updateBrandForUi(id: string, patch: BrandPatch): Promise<B
     // `acme.com` is what somebody types; the schema wants a URL. Also clears
     // the field when it is emptied, rather than failing on "".
     ...("site" in patch ? { site: normaliseSite(patch.site) } : {}),
+    ...("icon" in patch ? { icon: patch.icon ?? undefined } : {}),
     id: current.id,
     createdAt: current.createdAt,
     updatedAt: Date.now(),
@@ -184,6 +210,27 @@ export async function updateBrandForUi(id: string, patch: BrandPatch): Promise<B
   await writeBrand(next);
   await resyncOpenProjects(next);
   return readBrandForUi(id);
+}
+
+/**
+ * Add what was read off a website to a project that already exists.
+ *
+ * Appends rather than replaces, because the user ticked these against a
+ * palette they may already have. The site and the description only fill a
+ * blank: neither should overwrite something a person wrote.
+ */
+export async function importIntoBrand(
+  id: string,
+  input: { site?: string; description?: string; thirdParty?: boolean; accepted?: AcceptedInspection },
+): Promise<BrandDetail> {
+  const { applyInspection } = await import("./import");
+  await applyInspection(id, input.accepted ?? {});
+  const current = await readBrand(id);
+  return updateBrandForUi(id, {
+    ...(!current.site && input.site ? { site: input.site } : {}),
+    ...(!current.description && input.description ? { description: input.description } : {}),
+    ...(input.thirdParty === undefined ? {} : { thirdParty: input.thirdParty }),
+  });
 }
 
 export async function deleteBrandForUi(id: string): Promise<{ ok: true }> {
@@ -229,14 +276,23 @@ export async function prepareBrandUpload(
  * and `components/brand.ts` never points at — which would make the drag-and-
  * drop look broken in the only way that matters.
  */
-export async function finishBrandUpload(id: string, relative: string): Promise<BrandDetail> {
+export async function finishBrandUpload(
+  id: string,
+  relative: string,
+  /** Also make it the project's icon, in the same write. */
+  asIcon = false,
+): Promise<BrandDetail> {
   if (relative.startsWith("logos/")) {
     const current = await readBrand(id);
-    if (!current.logos.some((l) => l.file === relative)) {
+    const listed = current.logos.some((l) => l.file === relative);
+    if (!listed || asIcon) {
       await writeBrand(
         brandManifestSchema.parse({
           ...current,
-          logos: [...current.logos, { file: relative, variant: "mark", on: "any", source: "user" }],
+          logos: listed
+            ? current.logos
+            : [...current.logos, { file: relative, variant: "mark", on: "any", source: "user" }],
+          ...(asIcon ? { icon: { file: relative } } : {}),
         }),
       );
     }
@@ -255,10 +311,12 @@ export async function deleteBrandAsset(id: string, file: string): Promise<BrandD
   // A family keeps its name when one of its weights is deleted: the name alone
   // is still usable, and dropping the family would lose the other files too.
   const fonts = current.fonts.map((f) => ({ ...f, files: f.files.filter((x) => x.file !== file) }));
+  const wasIcon = current.icon !== undefined && "file" in current.icon && current.icon.file === file;
   const changed =
+    wasIcon ||
     logos.length !== current.logos.length ||
     fonts.some((f, i) => f.files.length !== current.fonts[i]?.files.length);
-  if (changed) await writeBrand(brandManifestSchema.parse({ ...current, logos, fonts }));
+  if (changed) await writeBrand(brandManifestSchema.parse({ ...current, logos, fonts, ...(wasIcon ? { icon: undefined } : {}) }));
   const brand = await readBrand(id).catch(() => null);
   if (brand) await resyncOpenProjects(brand);
   return readBrandForUi(id);
@@ -297,7 +355,7 @@ export async function attachBrandToProject(
   const brand = await readBrand(brandId);
   const sync = await syncBrandIntoProject(session.dir, brand, session.engine).catch(() => null);
   return {
-    brand: await summariseBrand(brandId, Date.now()),
+    brand: await summariseBrand(brandId, Date.now(), (await dirsByBrand())[brandId]),
     ...(sync?.moduleSkipped ? { moduleSkipped: true } : {}),
   };
 }

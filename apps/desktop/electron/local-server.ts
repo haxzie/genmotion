@@ -1064,7 +1064,7 @@ export async function startLocalServer(
     if (id && section === "asset" && method === "GET") {
       const file = await brands.brandAssetPath(id, tail.join("/")).catch(() => null);
       if (!file) {
-        send(res, 404, { error: "No such file in that brand." });
+        send(res, 404, { error: "No such file in that project." });
         return;
       }
       // Range-aware, like every other byte route here: a reference video in a
@@ -1141,7 +1141,11 @@ export async function startLocalServer(
 
     if (!section) {
       if (method === "GET") return brands.readBrandForUi(id);
-      if (method === "PATCH") return brands.updateBrandForUi(id, await readJson(req));
+      if (method === "PATCH") {
+        const updated = await brands.updateBrandForUi(id, await readJson(req));
+        await rewarmVideosIn(id);
+        return updated;
+      }
       if (method === "DELETE") return brands.deleteBrandForUi(id);
       return undefined;
     }
@@ -1160,18 +1164,47 @@ export async function startLocalServer(
         } catch (err) {
           throw err instanceof Error ? err : new Error(String(err));
         }
-        return brands.finishBrandUpload(id, target.relative);
+        const updated = await brands.finishBrandUpload(
+          id,
+          target.relative,
+          url.searchParams.get("icon") === "1",
+        );
+        await rewarmVideosIn(id);
+        return updated;
       }
       if (method === "DELETE") {
         const file = url.searchParams.get("file");
         if (!file) throw new Error("Missing file");
-        return brands.deleteBrandAsset(id, file);
+        const updated = await brands.deleteBrandAsset(id, file);
+        await rewarmVideosIn(id);
+        return updated;
       }
+    }
+
+    if (section === "videos" && method === "GET") return brands.videosInProject(id);
+
+    if (section === "import" && method === "POST") {
+      const updated = await brands.importIntoBrand(id, await readJson(req));
+      await rewarmVideosIn(id);
+      return updated;
     }
 
     if (section === "reveal" && method === "POST") return brands.revealBrand(id);
 
     return undefined;
+  }
+
+  /**
+   * The warm process was started with the project's old instructions and file
+   * list, so an edit would otherwise miss the very next message.
+   */
+  async function rewarmVideosIn(brandId: string): Promise<void> {
+    const { warmDir } = await import("./agent/claude-code");
+    const dir = warmDir();
+    const session = dir ? getSession(dir) : null;
+    if (!session) return;
+    const { attachedBrandId } = await import("./brands/store");
+    if ((await attachedBrandId(session.dir)) === brandId) await rewarm(session);
   }
 
   /** Replace the pre-spawned Claude Code process so it picks up new grants. */

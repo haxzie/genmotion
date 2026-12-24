@@ -13,6 +13,7 @@ export function HeroShaderBackground({
   scale = 1.5,
   speed = 0.8,
   colorBack = "#08080a",
+  maxPixelCount,
 }: {
   className?: string;
   /** Wave size — the shader's own `scale`. Defaults to the marketing hero's tuning. */
@@ -26,6 +27,12 @@ export function HeroShaderBackground({
    * differs, or the canvas's edges show as a seam against it.
    */
   colorBack?: string;
+  /**
+   * The most pixels the canvas may have. The library's default allows about
+   * 8.3M, which a hero this size reaches on a retina screen, and memory grows
+   * with it in the page and in the GPU process alike.
+   */
+  maxPixelCount?: number;
 }) {
   return (
     <div
@@ -43,6 +50,7 @@ export function HeroShaderBackground({
         scale={scale}
         offsetY={0.4}
         speed={speed}
+        {...(maxPixelCount ? { maxPixelCount } : {})}
       />
       {/* Scrim so body copy stays legible over the brightest part of the
           band — the raw shader reads great but leaves text-secondary too

@@ -124,8 +124,8 @@ export function PluginMenu({
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
         className={cx(
-          "flex size-8 items-center justify-center rounded-full bg-surface-raised text-text-secondary transition-colors duration-150 hover:bg-surface-hover hover:text-text-primary",
-          open && "bg-surface-hover text-text-primary",
+          "flex size-8 items-center justify-center rounded-full bg-white/[0.06] text-text-secondary transition-colors duration-150 hover:bg-white/10 hover:text-text-primary",
+          open && "bg-white/10 text-text-primary",
         )}
       >
         <PlusIcon className={cx("size-[1.15rem] transition-transform duration-150", open && "rotate-45")} />

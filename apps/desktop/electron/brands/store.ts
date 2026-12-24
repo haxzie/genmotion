@@ -63,6 +63,14 @@ export async function attachBrand(projectDir: string, brandId: string | null): P
   });
 }
 
+/** The video folders made inside each project, keyed by brand id. */
+export async function dirsByBrand(): Promise<Record<string, string[]>> {
+  const { attached = {} } = await readBrandSettings();
+  const out: Record<string, string[]> = {};
+  for (const [dir, id] of Object.entries(attached)) (out[id] ??= []).push(dir);
+  return out;
+}
+
 /** When each brand was last attached to anything, for the cards. */
 export async function lastUsedByBrand(): Promise<Record<string, number>> {
   return (await readBrandSettings()).lastUsed ?? {};

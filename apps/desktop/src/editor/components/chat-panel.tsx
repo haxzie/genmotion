@@ -95,11 +95,15 @@ async function fetchChatPage(projectId: string, before?: string): Promise<ChatPa
  * the editor page, not by the host.
  */
 let ComposerAccessory: ComponentType<{ projectId: string }> | null = null;
+/** The same, for the row under the box: what is set once rather than per message. */
+let ComposerFooter: ComponentType<{ projectId: string }> | null = null;
 
 export function registerComposerAccessory(
   component: ComponentType<{ projectId: string }> | null,
+  footer: ComponentType<{ projectId: string }> | null = null,
 ): void {
   ComposerAccessory = component;
+  ComposerFooter = footer;
 }
 
 function ArrowUpIcon({ className }: { className?: string }) {
@@ -1609,7 +1613,7 @@ function ChatPanelInner({
             }
           }}
           className={cx(
-            "rounded-2xl border bg-surface px-3 py-2.5 transition-colors",
+            "rounded-2xl border px-3 py-2.5 transition-colors",
             // The question panel sits directly on top of the box; square off
             // the seam so the two read as one surface.
             pendingPrompt && "rounded-t-none",
@@ -1617,7 +1621,7 @@ function ChatPanelInner({
               ? "border-accent bg-accent-muted/40 ring-2 ring-accent/30"
               : windowDragActive
                 ? "border-accent/60 bg-accent-muted/15"
-                : "border-[#1f1f24] focus-within:border-[#2a2a31]",
+                : "border-border bg-surface-raised focus-within:border-border-strong",
           )}
         >
           {/* Inside the border, unlike the selection pills above the form: a
@@ -1749,6 +1753,7 @@ function ChatPanelInner({
             )}
           </div>
         </form>
+        {ComposerFooter && <ComposerFooter projectId={projectId} />}
         </div>
       </div>
     </aside>

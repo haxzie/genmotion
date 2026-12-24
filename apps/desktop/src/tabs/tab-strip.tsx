@@ -22,15 +22,6 @@ function useFullScreen(): boolean {
   return fullScreen;
 }
 
-function HomeIcon({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 11l9-7 9 7" />
-      <path d="M5 10v10h14V10" />
-    </svg>
-  );
-}
-
 function CloseIcon({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
@@ -134,16 +125,16 @@ function TabButton({
       aria-selected={active}
       aria-label={label}
       className={cx(
-        "group relative flex h-7 max-w-56 shrink-0 items-center gap-2 rounded-lg pl-2 text-[0.857rem]",
+        "group relative flex h-7 max-w-56 shrink-0 items-center gap-2 rounded-lg border pl-2 text-[0.857rem]",
         "transition-colors duration-150",
         onClose ? "pr-1" : "pr-2",
         // The active tab is a rounded card one step up from the strip, the
-        // app's raised surface — the same material as the chat's input box,
-        // lifted enough to read against black, with no outline. Inactive
-        // tabs only pick up a tint on hover.
+        // app's raised surface — the same material as the chat's input box.
+        // Every tab is outlined, the active one a little brighter; inactive
+        // tabs pick up a tint on hover.
         active
-          ? "bg-surface-raised text-text-primary"
-          : "text-text-secondary hover:bg-white/[0.06] hover:text-text-primary",
+          ? "border-white/10 bg-surface-raised text-text-primary"
+          : "border-white/[0.05] text-text-secondary hover:bg-white/[0.06] hover:text-text-primary",
         className,
       )}
     >
@@ -221,7 +212,8 @@ export function TabStrip({
           onSelect={() => onActivate(HOME_TAB)}
           label="Home"
         >
-          <HomeIcon className="size-4" />
+          <img src="/logo.svg" alt="" draggable={false} className="size-4 shrink-0 rounded-[4px]" />
+          <span>Home</span>
         </TabButton>
       </div>
 
@@ -244,11 +236,6 @@ export function TabStrip({
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="flex shrink-0 items-center overflow-hidden pr-1"
             >
-              {/* A short rule before every tab — between Home and the first,
-                  and between neighbours — the way a browser separates its
-                  tabs, 6px from each. Inside the wrapper so it collapses
-                  with the tab. */}
-              <div className="mr-1 h-4 w-px shrink-0 bg-border" />
               <TabButton
                 active={activeId === tab.dir}
                 onSelect={() => onActivate(tab.dir)}

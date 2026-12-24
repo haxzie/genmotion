@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { usePlaybackStoreApi } from "@genmotion/player";
 import { api } from "@/lib/api";
@@ -9,57 +9,53 @@ import { useEditorStore, type PreviewTool } from "@/stores/editor-store";
 import { useTabActive } from "../../tabs/active-tab";
 import { flyToExports } from "../../tabs/fly-to-exports";
 
-/* Solar "Cursor Square" (bold duotone). CC BY 4.0, 480 Design. */
+/**
+ * Line icons, one colour, in the stroke the rest of the app is drawn with.
+ * The dock used to mix two icon sets, both duotone, which read as a second
+ * visual language next to the sidebar and the transport controls.
+ */
+function LineIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-[18px]"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      {children}
+    </svg>
+  );
+}
+
+/** The pointer a design tool selects with: tip at the top left, notched tail. */
 function CursorIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
-      <path
-        opacity=".5"
-        d="M2 12c0-4.714 0-7.071 1.464-8.536C4.93 2 7.286 2 12 2s7.071 0 8.535 1.464C22 4.93 22 7.286 22 12c0 4.714 0 7.071-1.465 8.535C19.072 22 16.714 22 12 22s-7.071 0-8.536-1.465C2 19.072 2 16.714 2 12"
-      />
-      <path d="M12.293 8.293a1 1 0 0 1 1.086-.217l6 2.5a1 1 0 0 1-.048 1.865l-2.418.806l1.794 1.793a1 1 0 0 1-1.414 1.414l-1.793-1.793l-.806 2.418a1 1 0 0 1-1.865.048l-2.5-6a1 1 0 0 1 .217-1.086z" />
-    </svg>
+    <LineIcon>
+      <path d="M5.5 4.5 18.5 9.7l-5.6 2.1a1.5 1.5 0 0 0-.88.88L9.9 18.3z" />
+    </LineIcon>
   );
 }
 
-/* Material "Draw" (two-tone). Apache 2.0, Material Design Authors. */
 function DrawIcon() {
   return (
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
-      <path opacity=".3" d="M14.61 11.81L7.41 19H6v-1.41l7.19-7.2z" />
-      <path d="m18.85 10.39l1.06-1.06c.78-.78.78-2.05 0-2.83L18.5 5.09c-.78-.78-2.05-.78-2.83 0l-1.06 1.06zm-4.24 1.42L7.41 19H6v-1.41l7.19-7.19zm-1.42-4.25L4 16.76V21h4.24l9.19-9.19zM19 17.5c0 2.19-2.54 3.5-5 3.5c-.55 0-1-.45-1-1s.45-1 1-1c1.54 0 3-.73 3-1.5c0-.47-.48-.87-1.23-1.2l1.48-1.48c1.07.63 1.75 1.47 1.75 2.68M4.58 13.35C3.61 12.79 3 12.06 3 11c0-1.8 1.89-2.63 3.56-3.36C7.59 7.18 9 6.56 9 6c0-.41-.78-1-2-1c-1.26 0-1.8.61-1.83.64c-.35.41-.98.46-1.4.12a.99.99 0 0 1-.15-1.38C3.73 4.24 4.76 3 7 3s4 1.32 4 3c0 1.87-1.93 2.72-3.64 3.47C6.42 9.88 5 10.5 5 11c0 .31.43.6 1.07.86z" />
-    </svg>
+    <LineIcon>
+      <path d="M14.5 5.5l4 4" />
+      <path d="M16.3 3.7a2.1 2.1 0 0 1 3 3L8.6 17.4 4 18.5l1.1-4.6z" />
+      <path d="M13 20h7" />
+    </LineIcon>
   );
 }
 
-/* Solar "Camera Minimalistic" (bold duotone). CC BY 4.0, 480 Design. */
 function CameraIcon() {
-  // The glyph is a mask; its id has to be unique per mounted copy or one
-  // stage's mask answers for another's.
-  const mask = useId();
   return (
-    <svg viewBox="0 0 24 24" className="size-[18px]" fill="currentColor">
-      <defs>
-        <mask id={mask}>
-          <g fill="none">
-            <path
-              fill="#fff"
-              opacity=".5"
-              d="M9.778 21h4.444c3.121 0 4.682 0 5.803-.722a4.4 4.4 0 0 0 1.226-1.183C22 18.015 22 16.51 22 13.5s0-4.514-.75-5.595a4.4 4.4 0 0 0-1.225-1.183C18.904 6 17.343 6 14.222 6H9.778c-3.121 0-4.682 0-5.803.722A4.4 4.4 0 0 0 2.75 7.905C2 8.985 2 10.49 2 13.498v.002c0 3.01 0 4.514.749 5.595c.324.468.74.87 1.226 1.183C5.096 21 6.657 21 9.778 21"
-            />
-            <path fill="#fff" fillRule="evenodd" clipRule="evenodd" d="M8 4c0-.552.413-1 .923-1h6.154c.51 0 .923.448.923 1s-.413 1-.923 1H8.923C8.413 5 8 4.552 8 4" />
-            <path fill="#000" fillRule="evenodd" clipRule="evenodd" d="M17.278 10.286c0-.444.373-.804.833-.804h.556c.46 0 .833.36.833.804s-.373.804-.833.804h-.556c-.46 0-.833-.36-.833-.804" />
-            <path
-              fill="#fff"
-              fillRule="evenodd"
-              clipRule="evenodd"
-              d="M7.834 13.5c0-2.219 1.865-4.018 4.166-4.018s4.167 1.8 4.167 4.018c0 2.22-1.866 4.018-4.167 4.018S7.834 15.72 7.834 13.5m1.666 0c0-1.331 1.12-2.41 2.5-2.41s2.5 1.079 2.5 2.41s-1.12 2.411-2.5 2.411s-2.5-1.08-2.5-2.41m8.611-4.019c-.46 0-.833.36-.833.804s.373.804.833.804h.556c.46 0 .833-.36.833-.804s-.373-.804-.833-.804z"
-            />
-          </g>
-        </mask>
-      </defs>
-      <path d="M0 0h24v24H0z" mask={`url(#${mask})`} />
-    </svg>
+    <LineIcon>
+      <path d="M4.5 7.5h2.8l1.5-2.2a1 1 0 0 1 .83-.45h4.74a1 1 0 0 1 .83.45l1.5 2.2h2.8a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z" />
+      <circle cx="12" cy="13" r="3.25" />
+    </LineIcon>
   );
 }
 

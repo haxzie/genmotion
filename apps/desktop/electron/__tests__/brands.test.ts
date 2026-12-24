@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs/promises";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
  * The brand folder: what it writes, and what it refuses.
@@ -210,8 +210,15 @@ describe("syncing a brand into a project", () => {
     expect(mod.BRAND).toEqual({ name: "Acme" });
   });
 
-  it("generates a module that loads with no colours, fonts or logos at all", async () => {
+  it("writes no module for a project that has no brand", async () => {
     await syncBrandIntoProject(project, await createBrand({ name: "Bare" }), "react");
+    await expect(fs.stat(path.join(project, "components", "brand.ts"))).rejects.toThrow();
+  });
+
+  it("refreshes its own module, loadably, when the brand is cleared", async () => {
+    const brand = await acme();
+    await syncBrandIntoProject(project, brand, "react");
+    await syncBrandIntoProject(project, { ...brand, colors: [], fonts: [], logos: [] }, "react");
     const source = await fs.readFile(path.join(project, "components", "brand.ts"), "utf8");
     const mod = await loadModule(source);
     expect(mod.C).toEqual({});
@@ -423,6 +430,166 @@ describe("use_brand_asset", () => {
 
   it("says so plainly when no brand is attached", async () => {
     const { useBrandAsset } = await import("../brands/overview");
-    await expect(useBrandAsset(project, "logos/mark.svg")).rejects.toThrow(/No brand is attached/);
+    await expect(useBrandAsset(project, "logos/mark.svg")).rejects.toThrow(/not in a shared project/);
+  });
+});
+
+describe("a project and the videos in it", () => {
+  // The export service and the session registry import each other, and the cycle
+  // only resolves when it is entered from the registry, as `main.ts` does.
+  beforeAll(async () => {
+    await import("../session-registry");
+  });
+
+  async function video(name: string): Promise<string> {
+    const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "gm-video-")));
+    const { writeManifest } = await import("@genmotion/project");
+    await writeManifest(dir, { name, engine: "three", width: 1920, height: 1080, fps: 30, scenes: [], audio: [] });
+    return dir;
+  }
+
+  it("hands a turn the instructions and the files", async () => {
+    const { attachBrand } = await import("../brands/store");
+    const { brandForTurn } = await import("../brands/resolve");
+    const { brandOverview } = await import("../brands/overview");
+    const made = await createBrand({ name: "Launch", instructions: "Under 30 seconds." });
+    await fs.writeFile(path.join(brandDir(made.id), "files", "brief.md"), "the brief");
+    await attachBrand(project, made.id);
+
+    const turn = await brandForTurn(project, "three");
+    expect(turn?.manifest.instructions).toBe("Under 30 seconds.");
+    expect(turn?.files).toEqual(["files/brief.md"]);
+
+    const overview = await brandOverview(project);
+    expect(overview).toContain("Under 30 seconds.");
+    expect(overview).toContain("files/brief.md");
+    // Not a brand with everything missing: a project that is not about one.
+    expect(overview).not.toContain("## Colours");
+  });
+
+  it("lists its videos, and drops one whose folder is gone", async () => {
+    const { attachBrand } = await import("../brands/store");
+    const { listBrandsForUi, videosInProject } = await import("../brands/service");
+    const made = await createBrand({ name: "Launch" });
+    const other = await createBrand({ name: "Other" });
+    const [a, b, c] = [await video("Teaser"), await video("Recap"), await video("Elsewhere")];
+    await attachBrand(a, made.id);
+    await attachBrand(b, made.id);
+    await attachBrand(c, other.id);
+
+    expect((await videosInProject(made.id)).videos.map((v) => v.name).sort()).toEqual(["Recap", "Teaser"]);
+    await fs.rm(b, { recursive: true });
+    expect((await videosInProject(made.id)).videos.map((v) => v.name)).toEqual(["Teaser"]);
+    expect((await listBrandsForUi()).find((p) => p.id === made.id)?.videoCount).toBe(1);
+  });
+
+  it("imports a brand without overwriting what a person wrote", async () => {
+    const { importIntoBrand, updateBrandForUi } = await import("../brands/service");
+    const made = await createBrand({ name: "Launch", description: "Ours.", instructions: "Be brief." });
+    const next = await importIntoBrand(made.id, {
+      site: "https://acme.com",
+      description: "Theirs.",
+      accepted: { colors: [{ hex: "#1d2bf0", role: "primary", label: "Volt" }] },
+    });
+    expect(next.description).toBe("Ours.");
+    expect(next.site).toContain("acme.com");
+    expect(next.colors).toHaveLength(1);
+    expect(next.instructions).toBe("Be brief.");
+    expect((await updateBrandForUi(made.id, { instructions: "" })).instructions).toBe("");
+  });
+
+  it("reads a project made before it had instructions or a files folder", async () => {
+    const { readBrandForUi } = await import("../brands/service");
+    const made = await createBrand({ name: "Old" });
+    await fs.rm(path.join(brandDir(made.id), "files"), { recursive: true });
+    const read = await readBrandForUi(made.id);
+    expect(read.files.files).toEqual([]);
+    expect(read.instructions).toBeUndefined();
+  });
+
+  it("creates a project with its emoji already set", async () => {
+    const { createBrandForUi } = await import("../brands/service");
+    const made = await createBrandForUi({ name: "Launch", icon: { emoji: "🚀" } });
+    expect(made.icon).toEqual({ emoji: "🚀" });
+  });
+
+  it("draws the chosen icon, then the logo, then nothing", async () => {
+    const { deleteBrandAsset, finishBrandUpload, prepareBrandUpload, updateBrandForUi } = await import("../brands/service");
+    const { brandIcon } = await import("@genmotion/shared");
+    const made = await createBrand({ name: "Launch" });
+    expect(brandIcon(made)).toBeNull();
+
+    const put = async (name: string, asIcon: boolean) => {
+      const target = await prepareBrandUpload(made.id, "logos", name);
+      await fs.writeFile(target.absolute, "<svg/>");
+      return finishBrandUpload(made.id, target.relative, asIcon);
+    };
+    expect(brandIcon(await put("mark.svg", false))).toEqual({ file: "logos/mark.svg" });
+    expect(brandIcon(await updateBrandForUi(made.id, { icon: { emoji: "🚀" } }))).toEqual({ emoji: "🚀" });
+
+    // Uploaded as the icon, it is a logo too: the agent should have the file.
+    const uploaded = await put("own.svg", true);
+    expect(brandIcon(uploaded)).toEqual({ file: "logos/own.svg" });
+    expect(uploaded.logos.map((l) => l.file)).toEqual(["logos/mark.svg", "logos/own.svg"]);
+
+    // Deleting that file must not leave the icon pointing at nothing.
+    const after = await deleteBrandAsset(made.id, "logos/own.svg");
+    expect(after.icon).toBeUndefined();
+    expect(brandIcon(after)).toEqual({ file: "logos/mark.svg" });
+
+    await updateBrandForUi(made.id, { icon: { emoji: "🚀" } });
+    expect((await updateBrandForUi(made.id, { icon: null })).icon).toBeUndefined();
+    await expect(updateBrandForUi(made.id, { icon: { file: "../../secret.png" } })).rejects.toThrow();
+  });
+});
+
+describe("emoji search", () => {
+  it("finds by name and by tag, best name first", async () => {
+    const { EMOJI_GROUPS, searchEmoji } = await import("../../src/lib/emoji");
+    expect(searchEmoji("rocket")[0]?.emoji).toBe("🚀");
+    expect(searchEmoji("launch").map((e) => e.emoji)).toContain("🚀");
+    expect(searchEmoji("zzzz")).toEqual([]);
+    expect(EMOJI_GROUPS.every((g) => g.emojis.length > 0)).toBe(true);
+  });
+});
+
+describe("project memory", () => {
+  it("starts empty, appends paragraphs, and replaces whole", async () => {
+    const { readMemory, appendMemory, writeMemory } = await import("../brands/memory");
+    const brand = await createBrand({ name: "Acme" });
+    expect(await readMemory(brand.id)).toBe("");
+    await appendMemory(brand.id, "- Dark, grainy, one accent colour");
+    await appendMemory(brand.id, "- Cuts on the beat");
+    expect(await readMemory(brand.id)).toBe("- Dark, grainy, one accent colour\n\n- Cuts on the beat\n");
+    await writeMemory(brand.id, "# Look\n\nLight theme now.");
+    expect(await readMemory(brand.id)).toBe("# Look\n\nLight theme now.\n");
+    await writeMemory(brand.id, "   ");
+    expect(await readMemory(brand.id)).toBe("");
+  });
+
+  it("loses nothing when videos append at the same moment", async () => {
+    const { readMemory, appendMemory } = await import("../brands/memory");
+    const brand = await createBrand({ name: "Acme" });
+    await Promise.all(Array.from({ length: 12 }, (_, i) => appendMemory(brand.id, `- note ${i}`)));
+    const lines = (await readMemory(brand.id)).split("\n").filter(Boolean);
+    expect(lines.sort()).toEqual(Array.from({ length: 12 }, (_, i) => `- note ${i}`).sort());
+  });
+
+  it("refuses to grow past its cap, and keeps what it had", async () => {
+    const { readMemory, appendMemory, MAX_MEMORY_CHARS, MemoryFullError } = await import("../brands/memory");
+    const brand = await createBrand({ name: "Acme" });
+    await appendMemory(brand.id, "- keep me");
+    await expect(appendMemory(brand.id, "x".repeat(MAX_MEMORY_CHARS))).rejects.toBeInstanceOf(MemoryFullError);
+    expect(await readMemory(brand.id)).toBe("- keep me\n");
+  });
+
+  it("is on the project's detail, and saved apart from brand.json", async () => {
+    const { readBrandForUi, updateBrandForUi } = await import("../brands/service");
+    const brand = await createBrand({ name: "Acme" });
+    expect((await readBrandForUi(brand.id)).memory).toBe("");
+    const saved = await updateBrandForUi(brand.id, { memory: "- Speak to engineering managers" });
+    expect(saved.memory).toBe("- Speak to engineering managers\n");
+    expect(await fs.readFile(path.join(brandDir(brand.id), "MEMORY.md"), "utf8")).toBe("- Speak to engineering managers\n");
+    expect(JSON.parse(await fs.readFile(path.join(brandDir(brand.id), "brand.json"), "utf8"))).not.toHaveProperty("memory");
   });
 });

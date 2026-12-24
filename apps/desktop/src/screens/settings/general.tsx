@@ -5,6 +5,7 @@ import { ASPECT_RATIOS } from "@/components/editor/composer";
 import { CommandLineHint, useCommandLine } from "../../components/command-line";
 import { hasUpdate, useUpdate } from "../../lib/use-update";
 import { api as desktop } from "../../api";
+import type { ProjectEngine } from "@genmotion/project/schema";
 import type { DesktopPaths } from "../../../electron/shared";
 import { Choices, Section } from "../../components/section";
 
@@ -12,15 +13,29 @@ interface ProjectDefaults {
   width: number;
   height: number;
   fps: number;
+  engine: ProjectEngine;
 }
 
 const FPS_CHOICES = [24, 30, 60] as const;
 
 /**
+ * What a new video may be written for.
+ *
+ * "GenMotion" is what the React engine is called to the user: `react` is only
+ * what the manifest calls it. HyperFrames is deliberately not here. A video
+ * whose manifest names it still opens and exports as before, and
+ * `projectDefaults` refuses it as a stored default for the same reason.
+ */
+const ENGINE_CHOICES: { engine: ProjectEngine; label: string; detail: string }[] = [
+  { engine: "three", label: "Three.js", detail: "3D and 2D scenes, driven frame by frame." },
+  { engine: "react", label: "GenMotion", detail: "React scenes on GenMotion's own animation runtime." },
+];
+
+/**
  * What a new project starts as.
  *
  * The composer already asks for an aspect on the way in; this is the one it
- * opens with, plus the frame rate, which nothing else asks about.
+ * opens with, plus the frame rate and the engine, which nothing else asks about.
  */
 export function DefaultsSection() {
   const queryClient = useQueryClient();
@@ -37,14 +52,14 @@ export function DefaultsSection() {
 
   if (!data) {
     return (
-      <Section title="New projects">
+      <Section title="New videos">
         <Spinner className="size-4 text-text-tertiary" />
       </Section>
     );
   }
 
   return (
-    <Section title="New projects" description="What the composer opens with.">
+    <Section title="New videos" description="What each one starts with. Videos you already have keep theirs.">
       <div className="flex flex-col gap-4">
         <div>
           <div className="mb-2 text-[0.857rem] text-text-secondary">Aspect ratio</div>
@@ -63,6 +78,18 @@ export function DefaultsSection() {
             isActive={(fps) => fps === data.fps}
             onPick={(fps) => save.mutate({ fps })}
           />
+        </div>
+        <div>
+          <div className="mb-2 text-[0.857rem] text-text-secondary">Engine</div>
+          <Choices
+            options={ENGINE_CHOICES}
+            label={(choice) => choice.label}
+            isActive={(choice) => choice.engine === data.engine}
+            onPick={(choice) => save.mutate({ engine: choice.engine })}
+          />
+          <p className="mt-2 text-[0.786rem] text-text-tertiary">
+            {ENGINE_CHOICES.find((choice) => choice.engine === data.engine)?.detail}
+          </p>
         </div>
       </div>
     </Section>

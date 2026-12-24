@@ -6,7 +6,6 @@ import { api as loopback } from "@/lib/api";
 import { cx } from "@/components/ui";
 import { HeroShaderBackground } from "@/components/marketing/hero-shader-background";
 import { HarnessPicker } from "../harness-picker";
-import { EnginePicker } from "../engine-picker";
 import { FolderAccess, useShareFolder } from "../folder-access";
 import { BrandPicker } from "../brand-picker";
 import { usePendingBrandStore } from "./pending-brand-store";
@@ -96,7 +95,7 @@ function UpdateHint({ state, onOpen }: { state: UpdateState; onOpen: () => void 
  * picking one is a way of *starting* a video: Remix on a card puts the template
  * in the composer as a chip and nothing is copied until that message is sent,
  * so the prompt and the template arrive together. Projects already made are
- * their own destination now (`Projects`).
+ * their own destination now (`Videos`).
  *
  * The window chrome — drag strip, account menu, update pill — belongs to
  * `HomeShell`, since every destination needs the same and only one of them can
@@ -167,7 +166,11 @@ export function Home({
           {/* colorBack matches HomeShell's panel (`bg-surface`, #0f0f12) rather
               than the marketing default (`--color-background`, #08080a) —
               this section sits inside that panel, not on the page background. */}
-          <HeroShaderBackground scale={2.4} speed={1.6} colorBack="#0f0f12" />
+          {/* A quarter of the pixels the library would draw on a retina screen.
+              The gradient is soft and grainy, so the difference is hard to
+              see, and the canvas is a resident cost for as long as the app
+              is open, not only while Home is showing. */}
+          <HeroShaderBackground scale={2.4} speed={1.6} colorBack="#0f0f12" maxPixelCount={1920 * 1080} />
         </motion.div>
         {/* Fades the hue down into the background toward the gallery below. */}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-surface" />
@@ -183,8 +186,11 @@ export function Home({
           </h1>
         </motion.div>
 
+        {/* Above the gallery's `z-10`, which is pulled up under this and would
+            cut the menus off. On this element, not the menus: fading in makes
+            it a stacking context they cannot climb out of. */}
         <motion.div
-          className="relative w-full max-w-2xl"
+          className="relative z-20 w-full max-w-2xl"
           initial={enter.initial}
           animate={enter.animate}
           transition={{ duration: 0.45, ease: enterEase, delay: 0.1 }}
@@ -224,20 +230,17 @@ export function Home({
                   }
                 : null
             }
-            // The first prompt goes straight to the agent, so which agent that
-            // is belongs here rather than only inside the editor — and so does
-            // what it can see, which is where a `genmotion .` launch shows up.
-            // The folder pill only appears once something is shared (the `+`
-            // menu is where sharing starts); then it is the place to see it.
-            accessory={
-              <>
-                <HarnessPicker placement="down" />
-                <EnginePicker placement="down" />
-                <BrandPicker placement="down" />
-                <FolderAccess placement="down" hideWhenEmpty />
-              </>
-            }
+            // What the agent can see, which is where a `genmotion .` launch
+            // shows up. The pill only appears once something is shared (the
+            // `+` menu is where sharing starts); then it is the place to see it.
+            accessory={<FolderAccess placement="down" hideWhenEmpty />}
           />
+          {/* Where the video goes and which model makes it. Under the box, not
+              in it: both are set once and left, and the box is for the prompt. */}
+          <div className="mt-2 flex items-center justify-between gap-4 px-1">
+            <BrandPicker placement="down" bare />
+            <HarnessPicker placement="down" bare />
+          </div>
           <UpdateHint state={update} onOpen={onOpenUpdate} />
         </motion.div>
       </section>

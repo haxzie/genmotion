@@ -1,6 +1,7 @@
 import type { BrandManifest } from "@genmotion/shared";
 import type { ProjectEngine } from "@genmotion/project";
 import { readBrand } from "./manifest";
+import { listProjectFiles } from "./overview-files";
 import { brandDir } from "./paths";
 import type { BrandPrompt } from "./prompt-input";
 import { syncBrandIntoProject } from "./project-sync";
@@ -61,6 +62,8 @@ export async function brandForTurn(
   return {
     manifest: attached.brand,
     dir: attached.dir,
+    files: await listProjectFiles(attached.dir).catch(() => []),
+    memory: await import("./memory").then((m) => m.readMemory(attached.brand.id)).catch(() => ""),
     logos: sync?.logos ?? [],
     ...(sync?.moduleSkipped ? { moduleSkipped: true } : {}),
   };

@@ -75,37 +75,55 @@ export async function listRecents(range: RecentProjectRange): Promise<RecentProj
   const offset = Math.max(0, range.offset ?? 0);
   const limit = Math.max(0, range.limit ?? alive.length);
   const page = await Promise.all(
-    alive.slice(offset, offset + limit).map(async (entry) => {
-      try {
-        const [manifest, created] = await Promise.all([
-          readManifest(entry.dir),
-          createdAt(entry.dir),
-        ]);
-        return {
-          dir: entry.dir,
-          openedAt: entry.openedAt ?? 0,
-          createdAt: created,
-          name: manifest.name,
-          sceneCount: manifest.scenes.length,
-          totalFrames: manifest.scenes.reduce((n, s) => n + s.durationInFrames, 0),
-          fps: manifest.fps,
-          width: manifest.width,
-          height: manifest.height,
-          // Every entry shows its picture, rows included. Inlining a page of
-          // them is affordable precisely because it is a page — this is the
-          // cost the paging above exists to bound.
-          thumbnail: await readThumbnail(entry.dir),
-        } satisfies RecentProject;
-      } catch {
-        return null; // unreadable manifest — leave it out rather than crash the list
-      }
-    }),
+    alive.slice(offset, offset + limit).map((entry) => describeProject(entry.dir, entry.openedAt)),
   );
 
   return {
     items: page.filter((entry): entry is RecentProject => entry !== null),
     total: alive.length,
   };
+}
+
+/** One project's card, read from its folder. Null when the manifest is unreadable. */
+async function describeProject(dir: string, openedAt = 0): Promise<RecentProject | null> {
+  try {
+    const [manifest, created] = await Promise.all([readManifest(dir), createdAt(dir)]);
+    return {
+      dir,
+      openedAt,
+      createdAt: created,
+      name: manifest.name,
+      sceneCount: manifest.scenes.length,
+      totalFrames: manifest.scenes.reduce((n, s) => n + s.durationInFrames, 0),
+      fps: manifest.fps,
+      width: manifest.width,
+      height: manifest.height,
+      // Every entry shows its picture, rows included. Inlining a page of them
+      // is affordable precisely because it is a page.
+      thumbnail: await readThumbnail(dir),
+    };
+  } catch {
+    return null; // leave it out rather than crash the list
+  }
+}
+
+/**
+ * The cards for a known set of folders, most recently opened first.
+ *
+ * Not a page of the index: a video keeps its place in a project after it has
+ * aged out of the recents.
+ */
+export async function describeProjects(dirs: readonly string[]): Promise<RecentProject[]> {
+  // Attachments are keyed by realpath and the index by whatever was opened.
+  const opened = new Map<string, number>();
+  for (const entry of await readIndex()) {
+    const real = await fs.realpath(entry.dir).catch(() => entry.dir);
+    opened.set(real, entry.openedAt ?? 0);
+  }
+  const cards = await Promise.all(dirs.map((dir) => describeProject(dir, opened.get(dir))));
+  return cards
+    .filter((card): card is RecentProject => card !== null)
+    .sort((a, b) => b.openedAt - a.openedAt || b.createdAt - a.createdAt);
 }
 
 export async function rememberProject(dir: string, name: string): Promise<void> {

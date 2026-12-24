@@ -36,9 +36,9 @@ interface TabsState {
   settingsSection: SettingsSection;
   setSettingsSection(section: SettingsSection): void;
   /**
-   * Which brand is open on the Brands tab, or null for the list.
+   * Which project is open on the Projects screen, or null for the list.
    *
-   * Here rather than in the screen so `#/brands/acme` survives a reload and so
+   * Here rather than in the screen so `#/projects/acme` survives a reload and so
    * the composer's brand control can send the user to the brand it names.
    */
   brandId: string | null;
@@ -174,9 +174,9 @@ if (typeof window !== "undefined") {
     if (route.homeView !== homeView) setHomeView(route.homeView);
     if (route.settingsSection && route.settingsSection !== settingsSection) setSettingsSection(route.settingsSection);
     // Unlike the settings section, this is cleared by a hash without one:
-    // going back from `#/brands/acme` to `#/brands` has to close the brand, or
+    // going back from `#/projects/acme` to `#/projects` has to close the brand, or
     // the browser's own back button does nothing on this screen.
-    const nextBrand = route.homeView === "brands" ? route.brandId ?? null : brandId;
+    const nextBrand = route.homeView === "projects" ? route.brandId ?? null : brandId;
     if (nextBrand !== brandId) setBrandId(nextBrand);
   });
 }

@@ -74,6 +74,9 @@ export interface CreateBrandInput {
   site?: string;
   /** What the company does, from the site's own meta description. */
   description?: string;
+  /** What every video in it should follow. */
+  instructions?: string;
+  icon?: BrandManifest["icon"];
   thirdParty?: boolean;
 }
 
@@ -99,7 +102,7 @@ export function normaliseSite(input: string | undefined): string | undefined {
 }
 
 /**
- * Scaffold a brand folder: the manifest, the doc, and the four subfolders.
+ * Scaffold a brand folder: the manifest, the doc, and the subfolders.
  *
  * The folder is removed if anything after the `mkdir` fails, the way
  * `remixTemplateAndOpen` removes a half-written project: `brandIdFor` had just
@@ -109,7 +112,7 @@ export function normaliseSite(input: string | undefined): string | undefined {
  */
 export async function createBrand(input: CreateBrandInput): Promise<BrandManifest> {
   const name = input.name.trim();
-  if (!name) throw new BrandError("A brand needs a name.");
+  if (!name) throw new BrandError("A project needs a name.");
   const id = brandIdFor(name, await listBrandIds());
   const dir = brandDir(id);
   const now = Date.now();
@@ -128,6 +131,8 @@ export async function createBrand(input: CreateBrandInput): Promise<BrandManifes
         name,
         ...(site ? { site } : {}),
         ...(input.description ? { description: input.description } : {}),
+        ...(input.instructions ? { instructions: input.instructions } : {}),
+        ...(input.icon ? { icon: input.icon } : {}),
         thirdParty: input.thirdParty ?? false,
         createdAt: now,
         updatedAt: now,
@@ -171,7 +176,11 @@ async function countIn(dir: string): Promise<number> {
   return entries.filter((e) => e.isFile() && !e.name.startsWith(".")).length;
 }
 
-export async function summariseBrand(id: string, lastUsedAt?: number): Promise<BrandSummary> {
+export async function summariseBrand(
+  id: string,
+  lastUsedAt?: number,
+  videoDirs: readonly string[] = [],
+): Promise<BrandSummary> {
   const manifest = await readBrand(id);
   const dir = brandDir(id);
   const counts = {} as Record<BrandDir, number>;
@@ -180,7 +189,16 @@ export async function summariseBrand(id: string, lastUsedAt?: number): Promise<B
       counts[sub] = await countIn(path.join(dir, sub));
     }),
   );
-  return { ...manifest, dir, counts, ...(lastUsedAt ? { lastUsedAt } : {}) };
+  // Counted on disk: a video moved or binned in Finder keeps its attachment.
+  const alive = await Promise.all(
+    videoDirs.map((video) =>
+      fs.access(path.join(video, "project.json")).then(
+        () => true,
+        () => false,
+      ),
+    ),
+  );
+  return { ...manifest, dir, counts, videoCount: alive.filter(Boolean).length, ...(lastUsedAt ? { lastUsedAt } : {}) };
 }
 
 /**
@@ -190,9 +208,12 @@ export async function summariseBrand(id: string, lastUsedAt?: number): Promise<B
  * list: one brand someone hand-edited badly must not be able to empty the
  * screen. The detail view reports the error for that brand alone.
  */
-export async function listBrands(lastUsed: Record<string, number> = {}): Promise<BrandSummary[]> {
+export async function listBrands(
+  lastUsed: Record<string, number> = {},
+  videos: Record<string, string[]> = {},
+): Promise<BrandSummary[]> {
   const ids = await listBrandIds();
-  const summaries = await Promise.all(ids.map((id) => summariseBrand(id, lastUsed[id]).catch(() => null)));
+  const summaries = await Promise.all(ids.map((id) => summariseBrand(id, lastUsed[id], videos[id]).catch(() => null)));
   return summaries.filter((b): b is BrandSummary => b !== null);
 }
 
@@ -219,10 +240,13 @@ function renderBrandDoc(brand: BrandManifest): string {
   lines.push(`# ${brand.name}`);
   lines.push("");
   lines.push(
-    "The brand this video is for. Everything above the marker is generated from `brand.json` by the GenMotion app; notes below it are the user's own and outrank anything here.",
+    "What every video in this project shares. Everything above the marker is generated from `brand.json` by the GenMotion app; notes below it are the user's own and outrank anything here.",
   );
   lines.push("");
   if (brand.site) lines.push(`Site: ${brand.site}`, "");
+  if (brand.instructions) {
+    lines.push("## Instructions", "", brand.instructions, "");
+  }
   if (brand.description) {
     lines.push("## What they do", "", brand.description, "");
   }

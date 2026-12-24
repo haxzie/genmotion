@@ -177,10 +177,11 @@ export function ColorPicker({
       }
     };
     window.addEventListener("pointerdown", onPointerDown);
-    window.addEventListener("keydown", onKey);
+    // Capturing, so that inside a dialog Escape closes this and stops there.
+    window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("pointerdown", onPointerDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
     };
   }, [open, close]);
 
@@ -220,7 +221,7 @@ export function ColorPicker({
             }}
             // `gm-color-panel` is the scope the library overrides hang off;
             // see the block in styles.css for why they need one.
-            className="gm-color-panel z-[60] rounded-xl border border-border bg-surface-raised p-3 shadow-[0_16px_50px_rgba(0,0,0,0.5)]"
+            className="gm-color-panel z-[210] rounded-xl border border-border bg-surface-raised p-3 shadow-[0_16px_50px_rgba(0,0,0,0.5)]"
           >
             <HexColorPicker color={draft} onChange={schedule} />
 

@@ -28,7 +28,17 @@ const EFFORT_LABEL: Record<EffortLevel, string> = {
  * A harness this machine doesn't have keeps its row, with the reason — "install
  * the Codex CLI" is more useful than an absence.
  */
-export function HarnessPicker({ placement = "up" }: { placement?: "up" | "down" }) {
+export function HarnessPicker({
+  placement = "up",
+  bare,
+}: {
+  placement?: "up" | "down";
+  /**
+   * Words alone, for the row under the start screen's composer: the model and
+   * its effort, at the row's right end, so the menu hangs from that edge.
+   */
+  bare?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const { state: data, choose, setEffort, refresh, recheck } = useHarness();
@@ -61,12 +71,20 @@ export function HarnessPicker({ placement = "up" }: { placement?: "up" | "down" 
     (m) => m.harness === data.active && m.id === data.activeModel,
   );
 
+  // With no label but this one, "Default" or the harness's name would not say
+  // which model runs, so the default row gives the model it stands for.
+  // Claude Code lists that row as `default`; before its list is read it is "".
+  const fallback = data?.models.find((m) => m.harness === data.active && (m.id === "default" || m.id === ""));
+  const onDefault = !activeModel || activeModel === fallback;
+  const label =
+    bare && onDefault ? (fallback?.version ?? active?.label) : (activeModel?.label ?? active?.label);
+
   return (
     // `min-w-0`, not `shrink-0`: this sits in a row that also holds Folders,
     // the plugin menu, the context ring and Send, and the row has nowhere
     // near enough width for all of it at the composer's narrowest — this is
     // the one item whose label is genuinely optional, so it gives first.
-    <div ref={ref} className="relative min-w-0 shrink">
+    <div ref={ref} className={cx("relative", bare ? "shrink-0" : "min-w-0 shrink")}>
       <button
         type="button"
         onClick={() => {
@@ -81,25 +99,33 @@ export function HarnessPicker({ placement = "up" }: { placement?: "up" | "down" 
             : (active?.version ?? "Choose the model")
         }
         className={cx(
-          "flex h-8 min-w-0 items-center gap-1.5 rounded-full pl-2 pr-2 text-[0.786rem] transition-colors",
-          "text-text-secondary hover:bg-surface-hover hover:text-text-primary",
-          open && "bg-surface-hover text-text-primary",
+          "flex h-8 min-w-0 items-center gap-1.5 rounded-full transition-colors",
+          bare
+            ? "px-2.5 text-[0.929rem] text-text-primary hover:bg-white/[0.06]"
+            : "px-2 text-[0.786rem] text-text-secondary hover:bg-surface-hover hover:text-text-primary",
+          open && (bare ? "bg-white/[0.06]" : "bg-surface-hover text-text-primary"),
         )}
       >
-        {data ? (
-          <HarnessIcon id={data.active} className="size-[0.95rem] shrink-0" />
-        ) : (
+        {!data ? (
           <Spinner className="size-3 shrink-0" />
+        ) : (
+          !bare && <HarnessIcon id={data.active} className="size-[0.95rem] shrink-0" />
         )}
         {/* No fixed cap — truncates to whatever the row actually has left,
             down to nothing, rather than holding a fixed width the row may
             not have room for. */}
         <span className="min-w-0 flex-1 truncate">
-          {activeModel?.label ?? active?.label ?? "Agent"}
+          {label ?? "Agent"}
         </span>
-        <svg viewBox="0 0 16 16" className={cx("size-3 shrink-0 opacity-60 transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.8">
-          <path d="M4 6.5L8 10.5 12 6.5" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
+        {bare ? (
+          data?.active === "claude-code" && (
+            <span className="shrink-0 text-text-secondary">{EFFORT_LABEL[data.activeEffort]}</span>
+          )
+        ) : (
+          <svg viewBox="0 0 16 16" className={cx("size-3 shrink-0 opacity-60 transition-transform", open && "rotate-180")} fill="none" stroke="currentColor" strokeWidth="1.8">
+            <path d="M4 6.5L8 10.5 12 6.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        )}
       </button>
 
       {open && data && (
@@ -108,10 +134,11 @@ export function HarnessPicker({ placement = "up" }: { placement?: "up" | "down" 
             // Bounded and scrollable: these lists grow with whatever the
             // harnesses and the filesystem report, and a menu taller than the
             // window is one whose bottom the user can never reach.
-            "absolute left-0 z-50 max-h-[min(60vh,24rem)] w-72 overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-border bg-surface-raised shadow-[0_16px_50px_rgba(0,0,0,0.5)]",
+            "absolute z-50 max-h-[min(60vh,24rem)] w-72 overflow-y-auto overflow-x-hidden overscroll-contain rounded-xl border border-border bg-surface-raised shadow-[0_16px_50px_rgba(0,0,0,0.5)]",
             // In the editor the composer sits against the bottom of the panel,
             // so the menu has to open upward; on the start screen there is room
             // below, and opening down keeps the prompt in view.
+            bare ? "right-0" : "left-0",
             placement === "up" ? "bottom-full mb-2" : "top-full mt-2",
           )}
         >

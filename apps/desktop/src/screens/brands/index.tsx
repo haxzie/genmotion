@@ -2,40 +2,16 @@ import { useState } from "react";
 import { motion } from "motion/react";
 import type { BrandSummary } from "@genmotion/shared";
 import { Button, Spinner, cx } from "@/components/ui";
-import { useBrands } from "../../lib/use-brands";
-import { BrandMark, Swatches } from "./brand-swatches";
-import { BrandDetailPanel } from "./brand-detail";
-import { NewBrandModal } from "./new-brand";
+import { useBrands, useRefetchWithVideos } from "../../lib/use-brands";
+import { ProjectFolder } from "./project-folder";
+import { NewProjectModal, ProjectPage, type CreateVideoInput } from "./project-page";
 
 /**
- * Brands: the companies this machine makes videos for.
+ * Projects: what a set of videos has in common.
  *
- * A brand is a folder of someone's own material — the real mark, the exact
- * palette, the typefaces, work they consider on-brand — and attaching one to a
- * project is what makes the agent's first turn land on-brand instead of
- * guessing. This screen is where they are built up.
- *
- * List and detail in one destination, like Settings, rather than a modal: a
- * brand is edited over weeks in small pieces, and a dialog is the wrong shape
- * for something you come back to.
- *
- * It borrows Settings’ content column verbatim — same cap, same gutters, same
- * `Section` card — because they are the same kind of screen and should not look
- * like two. Uncapped, the detail form stretched a seven-character hex field
- * across the window.
+ * Instructions, files and a brand, set up once and shared by every video made
+ * inside. This is the list; `project-page.tsx` is one of them.
  */
-
-/**
- * Two columns, because this screen is two kinds of thing.
- *
- * The detail and the create form are forms: capped at Settings’ measure, so a
- * seven-character hex field is not stretched across the window. The list is a
- * gallery of cards and wants Projects’ measure instead — squeezed into the form
- * column, a three-up grid collapsed to one narrow card with the heading
- * wrapping beside it.
- */
-const FORM_COLUMN = "mx-auto w-full max-w-3xl px-6 py-8";
-const LIST_COLUMN = "mx-auto w-full max-w-6xl px-6 py-8";
 
 const enterEase = [0.25, 1, 0.5, 1] as const;
 
@@ -48,128 +24,73 @@ function relativeDay(ms: number): string {
   return months < 12 ? `${months} month${months === 1 ? "" : "s"} ago` : "over a year ago";
 }
 
-/**
- * What a brand still needs, said on the card.
- *
- * The failure this prevents is a brand that looks set up because it has a name
- * and a colour, is attached to a project, and then produces a video with the
- * name set as type because there was never a logo in it. Saying so on the card
- * is cheaper than finding out from the video.
- */
-function missingFrom(brand: BrandSummary): string | null {
-  const gaps: string[] = [];
-  if (brand.logos.length === 0) gaps.push("a logo");
-  if (brand.colors.length === 0) gaps.push("colours");
-  if (brand.fonts.length === 0) gaps.push("a typeface");
-  if (gaps.length === 0) return null;
-  return `Needs ${gaps.length === 1 ? gaps[0] : `${gaps.slice(0, -1).join(", ")} and ${gaps.at(-1)}`}`;
+function count(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-function BrandCard({ brand, onOpen }: { brand: BrandSummary; onOpen: () => void }) {
-  const missing = missingFrom(brand);
+function ProjectCard({ project, onOpen }: { project: BrandSummary; onOpen: () => void }) {
+  const files = project.counts.files + project.counts.references + project.counts.assets;
   return (
     <motion.button
       type="button"
       onClick={onOpen}
+      title={project.lastUsedAt ? `Last used ${relativeDay(project.lastUsedAt)}` : undefined}
       variants={{ hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0, transition: { duration: 0.3, ease: enterEase } } }}
-      className={cx(
-        "flex flex-col items-start gap-3 rounded-lg border border-border bg-surface-raised p-4 text-left",
-        "transition-colors duration-150 outline-none",
-        "hover:border-border-strong hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-accent/40",
-      )}
+      className="group min-w-0 rounded-xl text-left outline-none focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-8 focus-visible:ring-offset-surface"
     >
-      <div className="flex w-full items-center gap-3">
-        <BrandMark id={brand.id} name={brand.name} logos={brand.logos} className="size-10 shrink-0" />
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[0.95rem] font-medium text-text-primary">{brand.name}</p>
-          <p className="truncate text-[0.786rem] text-text-tertiary">
-            {brand.site?.replace(/^https?:\/\//, "").replace(/\/$/, "") ?? `${brand.counts.references} references`}
-          </p>
-        </div>
-        {brand.thirdParty && (
-          <span
-            className="shrink-0 rounded bg-surface px-1.5 py-0.5 text-[0.714rem] text-text-tertiary"
-            title="Someone else's brand. Videos for it are reference work."
-          >
-            theirs
-          </span>
-        )}
-      </div>
-
-      <Swatches colors={brand.colors} />
-
-      <p className="text-[0.786rem] text-text-tertiary">
-        {missing ?? (brand.lastUsedAt ? `Last used ${relativeDay(brand.lastUsedAt)}` : "Ready to use")}
+      <ProjectFolder
+        project={project}
+        filled={project.videoCount + files > 0}
+      />
+      <p className="mt-3.5 truncate text-[0.95rem] font-medium text-text-primary">{project.name}</p>
+      <p className="mt-0.5 truncate text-[0.786rem] text-text-tertiary">
+        {count(project.videoCount, "video")} · {count(files, "file")}
       </p>
     </motion.button>
   );
 }
 
-function Empty({ onNew }: { onNew: () => void }) {
-  return (
-    <div className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
-      <p className="text-[0.95rem] text-text-primary">No brands yet</p>
-      <p className="mx-auto mt-1.5 max-w-md text-[0.857rem] leading-snug text-text-tertiary">
-        A brand holds the real logo, the exact colours and the typefaces of a company you make
-        videos for. Attach one to a project and the agent starts on-brand instead of asking you for
-        hex values every time.
-      </p>
-      <Button variant="primary" onClick={onNew} className="mt-5">
-        New brand
-      </Button>
-      <p className="mt-3 text-[0.786rem] text-text-tertiary">
-        Paste their website and it will suggest the palette, type and logo.
-      </p>
-    </div>
-  );
+export function Projects({
+  projectId,
+  onSelect,
+  ...page
+}: {
+  /** From the route, so `#/projects/acme` opens that project on a reload. */
+  projectId: string | null;
+  onSelect: (id: string | null) => void;
+  busy: boolean;
+  onCreate: (input: CreateVideoInput) => void;
+  onOpen: (dir: string) => void;
+}) {
+  // Keyed, so an open dialog or a half-edited brand never carries over.
+  if (projectId) return <ProjectPage key={projectId} id={projectId} onBack={() => onSelect(null)} {...page} />;
+  return <ProjectList onSelect={onSelect} />;
 }
 
-export function Brands({
-  brandId,
-  onSelect,
-}: {
-  /** From the route, so `#/brands/acme` opens that brand on a reload. */
-  brandId: string | null;
-  onSelect: (id: string | null) => void;
-}) {
-  const { data: brands, isLoading, error } = useBrands();
+/** Its own component so that coming back from a project mounts, and refreshes, it. */
+function ProjectList({ onSelect }: { onSelect: (id: string) => void }) {
+  const { data: projects, isLoading, error, refetch } = useBrands();
+  useRefetchWithVideos(refetch);
   const [creating, setCreating] = useState(false);
 
-  const modal = (
-    <NewBrandModal
-      open={creating}
-      onClose={() => setCreating(false)}
-      onCreated={(id: string) => {
-        setCreating(false);
-        onSelect(id);
-      }}
-    />
+  const empty = !isLoading && !error && (projects?.length ?? 0) === 0;
+  const newProject = (
+    <Button variant="primary" onClick={() => setCreating(true)} className="shrink-0">
+      New project
+    </Button>
   );
 
-  if (brandId) {
-    return (
-      <div className={FORM_COLUMN}>
-        <BrandDetailPanel id={brandId} onBack={() => onSelect(null)} />
-        {modal}
-      </div>
-    );
-  }
-
   return (
-    <div className={LIST_COLUMN}>
+    <div className="h-full overflow-y-auto">
+      <div className="mx-auto w-full max-w-6xl px-6 py-8">
       <div className="flex items-end justify-between gap-4">
         <div>
-          <h2 className="text-lg font-medium text-text-primary">Brands</h2>
-          <p className="mt-0.5 text-[0.857rem] text-text-tertiary">
-            The companies you make videos for. Attach one to a project and every video starts
-            on-brand.
+          <h1 className="font-display text-2xl tracking-tight">Projects</h1>
+          <p className="mt-1 text-[0.857rem] text-text-tertiary">
+            Instructions, files and a brand, shared by every video you make inside.
           </p>
         </div>
-        {(brands?.length ?? 0) > 0 && (
-          <Button variant="primary" onClick={() => setCreating(true)} className="shrink-0">
-            New brand
-          </Button>
-        )}
+        {!empty && newProject}
       </div>
 
       <div className="mt-6">
@@ -179,24 +100,39 @@ export function Brands({
           </div>
         ) : error ? (
           <p className="text-[0.857rem] text-danger">
-            {error instanceof Error ? error.message : "Could not read your brands."}
+            {error instanceof Error ? error.message : "Could not read your projects."}
           </p>
-        ) : (brands?.length ?? 0) === 0 ? (
-          <Empty onNew={() => setCreating(true)} />
+        ) : empty ? (
+          <div className="rounded-lg border border-dashed border-border px-6 py-12 text-center">
+            <p className="text-[0.95rem] text-text-primary">No projects yet</p>
+            <p className="mx-auto mb-5 mt-1.5 max-w-md text-[0.857rem] leading-snug text-text-tertiary">
+              Set up a project once with your instructions, files, logo and colours. Every video you
+              make in it starts from there, so you never explain it twice.
+            </p>
+            {newProject}
+          </div>
         ) : (
           <motion.div
             initial="hidden"
             animate="show"
             variants={{ hidden: {}, show: { transition: { staggerChildren: 0.04 } } }}
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+            className="grid grid-cols-2 gap-x-8 gap-y-9 pt-2 md:grid-cols-3 xl:grid-cols-4"
           >
-            {brands!.map((brand) => (
-              <BrandCard key={brand.id} brand={brand} onOpen={() => onSelect(brand.id)} />
+            {projects!.map((project) => (
+              <ProjectCard key={project.id} project={project} onOpen={() => onSelect(project.id)} />
             ))}
           </motion.div>
         )}
       </div>
-      {modal}
+      <NewProjectModal
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(id) => {
+          setCreating(false);
+          onSelect(id);
+        }}
+      />
+      </div>
     </div>
   );
 }

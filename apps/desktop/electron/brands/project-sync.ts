@@ -1,6 +1,6 @@
 import path from "node:path";
 import fs from "node:fs/promises";
-import type { BrandManifest } from "@genmotion/shared";
+import { hasBrandIdentity, type BrandManifest } from "@genmotion/shared";
 import type { ProjectEngine } from "@genmotion/project";
 import { brandDir } from "./paths";
 
@@ -233,6 +233,10 @@ export async function syncBrandIntoProject(
 
   const file = path.join(projectDir, "components", "brand.ts");
   const existing = await fs.readFile(file, "utf8").catch(() => null);
+  // Instructions and files alone are not a brand. An empty palette module would
+  // only tell the agent the video has an identity it does not have. One already
+  // written is still refreshed, so clearing a palette reaches the video.
+  if (existing === null && !hasBrandIdentity(brand)) return { logos: [] };
   const at = existing?.indexOf(MARKER) ?? -1;
   if (existing !== null && at === -1) {
     return { logos: logos.map((l) => l.file), moduleSkipped: true };

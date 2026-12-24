@@ -96,8 +96,8 @@ export function ComposerPanel({
   children: ReactNode;
 }) {
   return (
-    <div className="mb-[-1px] overflow-hidden rounded-2xl rounded-b-none border border-[#1f1f24] border-b-0 bg-surface-raised shadow-[0_16px_50px_rgba(0,0,0,0.5)]">
-      <div className="flex items-center gap-2 border-b border-[#1f1f24] px-3 py-2">
+    <div className="mb-[-1px] overflow-hidden rounded-2xl rounded-b-none border border-border border-b-0 bg-surface-raised shadow-[0_16px_50px_rgba(0,0,0,0.5)]">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2">
         <span className="min-w-0 flex-1 truncate text-[0.786rem] font-medium text-text-secondary">
           {title}
         </span>

@@ -12,6 +12,10 @@ export interface BrandPrompt {
   manifest: BrandManifest;
   /** Absolute path to the brand folder, which the agent may read. */
   dir: string;
+  /** Files in the project folder, folder-relative, so the agent knows what it can open. */
+  files?: string[];
+  /** `MEMORY.md`: what the agent has noted about the project. */
+  memory?: string;
   /** Logo files already copied into the project, as project-relative paths. */
   logos: string[];
   /** `components/brand.ts` was the project's own, so it was not rewritten. */

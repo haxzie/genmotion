@@ -1098,7 +1098,7 @@ export const GENMOTION_TOOLS: GenmotionTool[] = [
   {
     name: "brand_overview",
     description:
-      "The brand this video is being made for, as the user recorded it: the exact colours and their roles, the typefaces, the real logo files, their own written notes, and what else is in the brand folder — reference work they consider on-brand, product shots, fonts. Call it before planning a video for a brand: the palette and type are already in the system prompt, but this is where the notes, the references and the full file list are, and reading those first is the difference between on-brand and nearly. Returns a short answer when no brand is attached, which is the normal case.",
+      "The shared project this video belongs to, as the user set it up: the instructions every video in it follows, the files it shares (briefs, scripts, data, reference work, product shots), and its brand if it has one, with exact colours and their roles, typefaces, real logo files and the user's own notes. Call it before planning: the instructions and palette are already in your prompt, but the notes and the full file list with sizes are here. Returns a short answer when the video is not in a shared project.",
     shape: {},
     readOnly: true,
     async run(session) {
@@ -1108,18 +1108,62 @@ export const GENMOTION_TOOLS: GenmotionTool[] = [
   },
 
   {
+    name: "read_project_memory",
+    description:
+      "Read the shared project's memory: Markdown notes kept across every video in the project about its look, its preferences and the decisions made so far. Your prompt carries a copy from the start of the turn; read it again before rewriting it, since another video may have added to it.",
+    shape: {},
+    readOnly: true,
+    async run(session) {
+      const project = await projectFor(session);
+      if (!project) return failure(NO_PROJECT_MEMORY);
+      const { readMemory } = await import("../brands/memory");
+      const memory = await readMemory(project.id);
+      return text(memory.trim() ? memory : `The memory of ${project.name} is empty.`);
+    },
+  },
+
+  {
+    name: "update_project_memory",
+    description:
+      'Add to or rewrite the shared project\'s memory, the Markdown notes every video in the project starts from. For what should outlast this chat and concerns the project: an approved aesthetic, a stated preference or correction, a decision about pacing, type, music or voice. Not progress notes or anything already in the instructions or the brand. `append` adds a paragraph to the end (a short dated bullet is best); `replace` writes the whole file, for correcting or tidying it.',
+    shape: {
+      mode: z.enum(["append", "replace"]).describe("append: add to the end. replace: write the whole memory, which drops anything you leave out."),
+      content: z.string().describe("Markdown. For replace, the complete new memory; empty clears it."),
+    },
+    async run(session, args) {
+      const { mode, content } = args as unknown as { mode: "append" | "replace"; content: string };
+      const project = await projectFor(session);
+      if (!project) return failure(NO_PROJECT_MEMORY);
+      const memory = await import("../brands/memory");
+      if (mode === "append" && !content.trim()) return failure("FAILED — nothing to append.");
+      try {
+        const saved =
+          mode === "append" ? await memory.appendMemory(project.id, content) : await memory.writeMemory(project.id, content);
+        return text(
+          `Saved. The memory of ${project.name} is now ${saved.length.toLocaleString("en")} of ${memory.MAX_MEMORY_CHARS.toLocaleString("en")} characters.`,
+        );
+      } catch (err) {
+        if (err instanceof memory.MemoryFullError) {
+          return failure(`FAILED — ${err.message} Read it, condense it, and write it back with mode "replace".`);
+        }
+        return failure(`FAILED — ${err instanceof Error ? err.message : String(err)}`);
+      }
+    },
+  },
+
+  {
     name: "use_brand_asset",
     description:
-      "Copy one file out of the attached brand's folder into the project's assets/brand/, and return the path to import. This is how a logo, a licensed font file, a product shot or a reference screenshot gets into a video: the brand folder is the user's own and you cannot write to it, and a scene that imports a path outside the project builds for nobody else and will not export. Take the path from brand_overview. Logos are copied in already, so this is for everything else.",
+      "Copy one file out of the shared project's folder into this video's assets/brand/, and return the path to import. This is how a logo, a licensed font file, a product shot or any other shared file gets into a video: the shared folder is the user's own and you cannot write to it, and a scene that imports a path outside the project builds for nobody else and will not export. Take the path from brand_overview. Logos are copied in already, so this is for everything else.",
     shape: {
       file: z
         .string()
         .min(1)
-        .describe('Path within the brand folder, as brand_overview lists it, e.g. "references/launch-poster.png"'),
+        .describe('Path within the shared project folder, as brand_overview lists it, e.g. "references/launch-poster.png"'),
       filename: z
         .string()
         .optional()
-        .describe("Preferred name in the project. The brand file's own name if omitted."),
+        .describe("Preferred name in this video. The file's own name if omitted."),
     },
     async run(session, args) {
       const { file, filename } = args as unknown as { file: string; filename?: string };
@@ -1133,6 +1177,16 @@ export const GENMOTION_TOOLS: GenmotionTool[] = [
     },
   },
 ];
+
+const NO_PROJECT_MEMORY =
+  "This video is not in a shared project, so there is no project memory. The user can put it in one from the project picker under the chat.";
+
+/** The shared project this video is in, read fresh: it can be picked mid-chat. */
+async function projectFor(session: ProjectSession): Promise<{ id: string; name: string } | null> {
+  const { resolveBrand } = await import("../brands/resolve");
+  const attached = await resolveBrand(session.dir).catch(() => null);
+  return attached ? { id: attached.brand.id, name: attached.brand.name } : null;
+}
 
 /**
  * How wide a captured frame is kept.

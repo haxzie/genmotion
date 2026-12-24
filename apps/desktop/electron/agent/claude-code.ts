@@ -17,7 +17,7 @@ import { brandForTurn } from "../brands/resolve";
 import { getLaunchDir } from "../cli";
 import { genmotionPluginDir, pluginDir } from "../hyperframes/vendor";
 import { userSkillIds, userSkillPlugin } from "../skills/plugin";
-import { activeEffort, activeModel } from "./registry";
+import { activeEffort, activeHarnessId, activeModel } from "./registry";
 import { mcpManager } from "../mcp/manager";
 import type { AgentBackend, AgentEvent, TurnInput } from "./types";
 
@@ -48,9 +48,13 @@ function describeTool(name: string, input: unknown): string {
     case "mcp__genmotion__project_overview":
       return "Reading the timeline";
     case "mcp__genmotion__brand_overview":
-      return "Reading the brand";
+      return "Reading the project";
+    case "mcp__genmotion__read_project_memory":
+      return "Reading the project's memory";
+    case "mcp__genmotion__update_project_memory":
+      return "Updating the project's memory";
     case "mcp__genmotion__use_brand_asset":
-      return short ? `Taking ${short} from the brand` : "Taking a file from the brand";
+      return short ? `Taking ${short} from the project` : "Taking a file from the project";
     case "WebSearch":
       return "Searching the web";
     case "WebFetch":
@@ -331,7 +335,7 @@ async function turnOptions(
           message: READ_ONLY_TOOLS.has(toolName)
             ? `${toolName} was refused: ${target} is outside the project and is not in a folder the user has shared. Ask them to add it with "Folders" in the composer, and carry on without it for now.`
             : intoBrand
-              ? `${toolName} was refused: ${target} is in the brand folder, which is the user's own and read-only to you. To bring a file out of it into the project, use \`use_brand_asset\`.`
+              ? `${toolName} was refused: ${target} is in the shared project folder, which is the user's own and read-only to you. To bring a file out of it into this video, use \`use_brand_asset\`.`
               : `${toolName} was refused: ${target} is outside the project folder. You can only write inside the project — copy what you need into it instead.`,
         };
       }
@@ -342,6 +346,30 @@ async function turnOptions(
 
 /** A CLI already spawned and through its handshake, waiting for a prompt. */
 let warm: { dir: string; handle: Awaited<ReturnType<AgentSdkModule["startup"]>> } | null = null;
+
+/**
+ * The warm-up still starting, if there is one.
+ *
+ * A start takes a second or more, and opening a tab asks for one twice (the
+ * open, then the tab coming to the front). Without this the second saw
+ * nothing warm, started its own, and the first was overwritten and never
+ * closed: a ~180MB CLI left running per tab opened. A request that is no
+ * longer the latest closes its CLI the moment it is up.
+ */
+let starting: { dir: string; id: number } | null = null;
+let latest = 0;
+
+/**
+ * Whether a warm process could be used at all.
+ *
+ * Only a fresh conversation takes one (see `startTurn`), so a video with a
+ * chat to resume would hold a process nothing will ever claim, and so would a
+ * machine where Codex runs the turns.
+ */
+async function worthWarming(session: ProjectSession): Promise<boolean> {
+  if ((await activeHarnessId()) !== "claude-code") return false;
+  return (await session.readAgentSession("claude-code")) === null;
+}
 
 /**
  * Spawn the CLI before anyone asks for it.
@@ -360,16 +388,37 @@ let warm: { dir: string; handle: Awaited<ReturnType<AgentSdkModule["startup"]>> 
  * properly, and a machine without Claude Code installed simply never warms.
  */
 export function warmClaudeCode(session: ProjectSession): void {
+  const id = ++latest;
+  starting = { dir: session.dir, id };
+  closeHeld();
   void (async () => {
     try {
-      await disposeWarmClaudeCode();
+      if (!(await worthWarming(session))) return;
       const [sdk, executable] = await loadToolchain();
+      if (id !== latest) return;
       const handle = await sdk.startup({ options: await turnOptions(sdk, session, executable) });
-      warm = { dir: session.dir, handle };
+      if (id === latest) warm = { dir: session.dir, handle };
+      else close(handle);
     } catch {
-      warm = null;
+      /* the turn will spawn cold, and say what went wrong */
+    } finally {
+      if (starting?.id === id) starting = null;
     }
   })();
+}
+
+function close(handle: { close(): void }): void {
+  try {
+    handle.close();
+  } catch {
+    /* already gone */
+  }
+}
+
+function closeHeld(): void {
+  const held = warm;
+  warm = null;
+  if (held) close(held.handle);
 }
 
 /**
@@ -380,22 +429,19 @@ export function warmClaudeCode(session: ProjectSession): void {
  * process means nothing to do: the next turn spawns cold with fresh options.
  */
 export function refreshWarmClaudeCode(resolve: (dir: string) => ProjectSession | null): void {
-  const held = warm;
-  if (!held) return;
-  const session = resolve(held.dir);
+  const dir = warm?.dir ?? starting?.dir;
+  if (!dir) return;
+  const session = resolve(dir);
   if (session) warmClaudeCode(session);
   else void disposeWarmClaudeCode();
 }
 
 /** Release a warm subprocess nobody used — closing a project must not leak one. */
 export async function disposeWarmClaudeCode(): Promise<void> {
-  const held = warm;
-  warm = null;
-  try {
-    held?.handle.close();
-  } catch {
-    /* already gone */
-  }
+  // And one still starting, which would otherwise land after this and stay.
+  latest++;
+  starting = null;
+  closeHeld();
 }
 
 /**
@@ -405,12 +451,12 @@ export async function disposeWarmClaudeCode(): Promise<void> {
  * it — that is the one the next turn is most likely to want.
  */
 export async function disposeWarmClaudeCodeFor(dir: string): Promise<void> {
-  if (warm?.dir === dir) await disposeWarmClaudeCode();
+  if (warmDir() === dir) await disposeWarmClaudeCode();
 }
 
-/** Which project the warm process was spawned for, if there is one. */
+/** Which project the warm process is for, started or still starting. */
 export function warmDir(): string | null {
-  return warm?.dir ?? null;
+  return warm?.dir ?? starting?.dir ?? null;
 }
 
 export function createClaudeCodeBackend(session: ProjectSession): AgentBackend {
@@ -450,7 +496,7 @@ export function createClaudeCodeBackend(session: ProjectSession): AgentBackend {
       // A warm process for *this* project that a resumed turn cannot use is
       // closed properly: every later turn resumes too, so nothing will want it.
       if (claimed) warm = null;
-      else if (warm?.dir === projectDir) void disposeWarmClaudeCode();
+      else if (warmDir() === projectDir) void disposeWarmClaudeCode();
 
       activeTurns.set(projectDir, { signal });
       const response = claimed

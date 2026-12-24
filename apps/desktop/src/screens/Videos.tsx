@@ -204,7 +204,7 @@ function ProjectRow({
  * its own destination now, and the start screen shows templates instead: one
  * screen for starting something, one for coming back to it.
  */
-export function Projects({
+export function Videos({
   onOpen,
   onAdopt,
 }: {
@@ -444,7 +444,7 @@ export function Projects({
     <div ref={scrollRef} className="h-full overflow-y-auto">
       <div className="mx-auto w-full max-w-6xl px-6 py-8">
         <div className="mb-5 flex items-center gap-2">
-          <h1 className="font-display text-2xl tracking-tight">Projects</h1>
+          <h1 className="font-display text-2xl tracking-tight">Videos</h1>
           {total + newCount > 0 && (
             <span className="text-[0.857rem] text-text-tertiary">{total + newCount}</span>
           )}
@@ -568,7 +568,7 @@ export function Projects({
           </>
         ) : (
           <p className="py-8 text-center text-text-tertiary">
-            No projects yet. Describe a video on the Create screen to make your first one.
+            No videos yet. Describe one on the Create screen to make your first one.
           </p>
         )}
       </div>

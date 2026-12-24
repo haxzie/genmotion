@@ -256,6 +256,26 @@ pnpm changeset                        # describe a change to a published package
   hung on `window` inside the editor must check `useTabActive()` first, and
   editor/playback state comes from per-tab stores (`EditorStoreProvider`,
   `PlaybackStoreProvider`) — never a module-level one.
+- **A "Project" in the desktop UI is a *brand* in code; a video is a *project*
+  in code.** Projects (instructions, files, a brand, and the videos made
+  inside) grew out of Brands, and the code and disk kept the old names because
+  the folders already exist on people's machines: `~/.genmotion/brands/<id>`,
+  `electron/brands/`, `/api/brands`. Membership is the attachment in
+  `settings.json` (`brands/store.ts`), never in the video's own
+  `project.json`. `brandForTurn` re-reads it on every turn, so instructions
+  and the file list reach both harnesses through `brandBlock` in
+  `agent/prompt.ts`, which calls it "the shared project" to keep it apart from
+  the video's own folder. A project may have no brand at all: check
+  `hasBrandIdentity` before saying anything about a palette.
+  A project also has a **memory**: `MEMORY.md` in its folder (`brands/memory.ts`),
+  what the agent has noted across its videos (approved look, preferences,
+  decisions), as opposed to the instructions, which are the user's. It is in
+  the prompt whole on every turn (`memoryBlock` in `agent/prompt.ts`), the
+  agent keeps it with `read_project_memory`/`update_project_memory` (append
+  or replace; writes are serialised per project, because several videos can
+  be running turns at once, and capped at 20k characters), and the project
+  page's Memory row edits it. It is a file of its own, never a field in
+  `brand.json`.
 - **The desktop chat agent has a real shell.** Both harnesses' Bash tool is on,
   with this app's own `ffmpeg` prepended to its `PATH` (`bundledBinDir()` in
   `apps/desktop/electron/bundled-bin.ts`, wired into `agentEnv()` in

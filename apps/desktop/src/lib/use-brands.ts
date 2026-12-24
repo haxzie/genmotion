@@ -1,13 +1,18 @@
+import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import type { BrandInspection, BrandSummary } from "@genmotion/shared";
+import { useRecentProjectsStore } from "../screens/recent-projects-store";
+import { useTabActive } from "../tabs/active-tab";
+import type { BrandIcon, BrandInspection, BrandSummary } from "@genmotion/shared";
 import type { AcceptedInspection, BrandDetail } from "../../electron/brands/service";
+import type { RecentProject } from "../../electron/shared";
 
 /**
- * The brands on this machine.
+ * The projects on this machine, which the code calls brands: see the note at
+ * the top of `@genmotion/shared`'s `brands.ts`.
  *
  * A property of the machine, like the harness and the MCP servers, and read
- * from three places: the Brands tab, the start screen's chip picker, and the
+ * from three places: the Projects screen, the start screen's chip picker, and the
  * composer's brand control inside the editor.
  *
  * No push channel and no poll, unlike `use-mcp-servers`: nothing in the main
@@ -43,6 +48,30 @@ export function useBrand(id: string | null) {
   });
 }
 
+/**
+ * Ask again when Home comes back to the front, and whenever the session's
+ * pending list changes: making, renaming and deleting a video all write there.
+ * Home stays mounted behind the tabs, so nothing else would refresh it.
+ */
+export function useRefetchWithVideos(refetch: () => unknown): void {
+  const tabActive = useTabActive();
+  const pending = useRecentProjectsStore((s) => s.pending);
+  useEffect(() => {
+    if (tabActive) void refetch();
+  }, [tabActive, pending, refetch]);
+}
+
+/** The videos made inside a project. */
+export function useProjectVideos(id: string) {
+  const query = useQuery({
+    queryKey: ["project-videos", id],
+    queryFn: () => api<{ videos: RecentProject[] }>(`/api/brands/${encodeURIComponent(id)}/videos`),
+    select: (data) => data.videos,
+  });
+  useRefetchWithVideos(query.refetch);
+  return query;
+}
+
 /** One place to invalidate from, so a change is never half-reflected. */
 function useRefresh() {
   const queryClient = useQueryClient();
@@ -71,6 +100,8 @@ export function useBrandMutations() {
       name: string;
       site?: string;
       description?: string;
+      instructions?: string;
+      icon?: BrandIcon;
       thirdParty?: boolean;
       accepted?: AcceptedInspection;
     }) => api<BrandDetail>("/api/brands", { json: input }),
@@ -78,8 +109,29 @@ export function useBrandMutations() {
   });
 
   const save = useMutation({
-    mutationFn: ({ id, ...patch }: { id: string } & Partial<BrandSummary>) =>
+    // One at a time, in the order they were made. A field saves as it loses
+    // focus, so two can start together, and the last one asked for must win.
+    scope: { id: "brand-save" },
+    mutationFn: ({
+      id,
+      ...patch
+    }: { id: string; icon?: BrandIcon | null; memory?: string } & Partial<Omit<BrandSummary, "icon">>) =>
       api<BrandDetail>(`/api/brands/${encodeURIComponent(id)}`, { method: "PATCH", json: patch }),
+    onSuccess: refresh,
+  });
+
+  /** Add what the website importer found to a project that exists. */
+  const importBrand = useMutation({
+    mutationFn: ({
+      id,
+      ...input
+    }: {
+      id: string;
+      site: string;
+      description?: string;
+      thirdParty: boolean;
+      accepted: AcceptedInspection;
+    }) => api<BrandDetail>(`/api/brands/${encodeURIComponent(id)}/import`, { json: input }),
     onSuccess: refresh,
   });
 
@@ -90,6 +142,8 @@ export function useBrandMutations() {
   });
 
   const removeAsset = useMutation({
+    // In line with the saves: a logo's row is in the list those write.
+    scope: { id: "brand-save" },
     mutationFn: ({ id, file }: { id: string; file: string }) =>
       api<BrandDetail>(
         `/api/brands/${encodeURIComponent(id)}/assets?file=${encodeURIComponent(file)}`,
@@ -113,7 +167,7 @@ export function useBrandMutations() {
     mutationFn: (site: string) => api<BrandInspection>("/api/brands/inspect", { json: { site } }),
   });
 
-  return { create, save, remove, removeAsset, reveal, inspect };
+  return { create, save, importBrand, remove, removeAsset, reveal, inspect };
 }
 
 /**
@@ -127,8 +181,8 @@ export function useBrandMutations() {
 export function useBrandUpload() {
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: async ({ id, dir, file }: { id: string; dir: string; file: File }) => {
-      const search = new URLSearchParams({ dir, filename: file.name });
+    mutationFn: async ({ id, dir, file, asIcon }: { id: string; dir: string; file: File; asIcon?: boolean }) => {
+      const search = new URLSearchParams({ dir, filename: file.name, ...(asIcon ? { icon: "1" } : {}) });
       return api<BrandDetail>(
         `/api/brands/${encodeURIComponent(id)}/assets?${search.toString()}`,
         { method: "POST", body: file, headers: { "content-type": file.type || "application/octet-stream" } },

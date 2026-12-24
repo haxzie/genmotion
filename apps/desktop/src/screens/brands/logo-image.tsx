@@ -20,6 +20,9 @@ import { cx } from "@/components/ui";
  * so a light ground is the better guess while nothing is known.
  */
 
+/** What the main process serves back as an image, and an `<img>` can draw. */
+export const IMAGE_FILE = /\.(svg|png|jpe?g|webp|gif|avif|ico)$/i;
+
 /** Big enough to average fairly, small enough to be free. */
 const PROBE = 32;
 

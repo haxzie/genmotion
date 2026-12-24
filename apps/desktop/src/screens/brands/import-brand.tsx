@@ -1,18 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { BrandInspection, InspectedColor, InspectedFont, InspectedLogo } from "@genmotion/shared";
-import { Modal } from "@/components/modal";
 import { Button, Input, Spinner } from "@/components/ui";
 import { useBrandMutations } from "../../lib/use-brands";
 import { BrandPattern } from "./brand-pattern";
 import { LogoPlate, LogoTile } from "./logo-image";
 
 /**
- * Making a brand: paste the address, confirm what was found.
- *
- * The URL comes first because it is the only question worth asking. A company
- * website carries the name, what they do, the palette, the type and the mark,
- * and asking for those one field at a time is the afternoon this feature
- * exists to avoid.
+ * Filling in a project's brand from a website: paste the address, confirm what
+ * was found.
  *
  * It never writes what it found. Every candidate is shown with where it came
  * from and a tick the user controls, and nothing reaches disk until they press
@@ -20,8 +15,8 @@ import { LogoPlate, LogoTile } from "./logo-image";
  * worse than an empty one, because an empty one gets filled in and a wrong one
  * never gets re-checked.
  *
- * Skipping the URL is a first-class path, not a fallback: plenty of brands
- * have no website yet, and "I'll add it by hand" should not feel like failure.
+ * A view inside the brand dialog, which it fills, rather than a dialog of its
+ * own: it is one step of editing the brand and returns there.
  */
 
 type Step = "url" | "review";
@@ -94,26 +89,36 @@ function Group({ title, count, children }: { title: string; count: number; child
   );
 }
 
-export function NewBrandModal({
-  open,
+export function ImportBrand({
+  projectId,
+  initialSite,
+  onBack,
   onClose,
-  onCreated,
+  onBusy,
 }: {
-  open: boolean;
+  projectId: string;
+  /** Read straight away: the address was typed on the screen before. */
+  initialSite: string;
+  /** Back to the brand, whether or not anything was added. */
+  onBack: () => void;
+  /** Close the whole dialog. */
   onClose: () => void;
-  onCreated: (id: string) => void;
+  onBusy: (busy: boolean) => void;
 }) {
   const [step, setStep] = useState<Step>("url");
-  const [site, setSite] = useState("");
-  const [name, setName] = useState("");
+  const [site, setSite] = useState(initialSite);
   const [description, setDescription] = useState("");
   const [thirdParty, setThirdParty] = useState(true);
   const [inspection, setInspection] = useState<BrandInspection | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { create, inspect } = useBrandMutations();
+  const { importBrand, inspect } = useBrandMutations();
   const { picked, toggle } = useSelection(inspection);
-  const busy = create.isPending || inspect.isPending;
+  // Tracked here, not read off `inspect.isPending`: the first read starts as
+  // this mounts, and a strict-mode remount detaches that flag mid-request.
+  const [reading, setReading] = useState(false);
+  const busy = importBrand.isPending || reading;
+  useEffect(() => onBusy(busy), [busy, onBusy]);
 
   // Drawn from what is ticked, not from everything found: unticking a colour
   // changes the picture, which is the fastest way to judge whether it belongs
@@ -131,69 +136,53 @@ export function NewBrandModal({
     [inspection, picked.colors],
   );
 
-  // Fresh every time it opens: a dialog that remembers the last company you
-  // looked up is a dialog that creates the wrong brand.
-  useEffect(() => {
-    if (!open) return;
-    setStep("url");
-    setSite("");
-    setName("");
-    setDescription("");
-    setThirdParty(true);
-    setInspection(null);
-    setError(null);
-  }, [open]);
-
   async function read() {
     setError(null);
+    setReading(true);
     try {
       const found = await inspect.mutateAsync(site.trim());
       setInspection(found);
-      setName(found.name ?? "");
       setDescription(found.description ?? "");
       setStep("review");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read that site.");
+    } finally {
+      setReading(false);
     }
   }
 
-  /** Straight to the review step with nothing filled in. */
-  function skip() {
-    setInspection(null);
-    setStep("review");
-  }
+  // Once per mount: each read is a billed request, and development mounts twice.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !initialSite) return;
+    started.current = true;
+    void read();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function finish() {
+    if (!inspection) return;
     setError(null);
     try {
-      const accepted = inspection
-        ? {
-            colors: inspection.colors.filter((_, i) => picked.colors.has(i)) as InspectedColor[],
-            fonts: inspection.fonts.filter((_, i) => picked.fonts.has(i)) as InspectedFont[],
-            logos: inspection.logos.filter((_, i) => picked.logos.has(i)) as InspectedLogo[],
-          }
-        : undefined;
-      const brand = await create.mutateAsync({
-        name: name.trim(),
-        ...(inspection?.url ? { site: inspection.url } : site.trim() ? { site: site.trim() } : {}),
+      await importBrand.mutateAsync({
+        id: projectId,
+        site: inspection.url,
         ...(description.trim() ? { description: description.trim() } : {}),
         thirdParty,
-        ...(accepted ? { accepted } : {}),
+        accepted: {
+          colors: inspection.colors.filter((_, i) => picked.colors.has(i)) as InspectedColor[],
+          fonts: inspection.fonts.filter((_, i) => picked.fonts.has(i)) as InspectedFont[],
+          logos: inspection.logos.filter((_, i) => picked.logos.has(i)) as InspectedLogo[],
+        },
       });
-      onCreated(brand.id);
+      onBack();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create the brand.");
+      setError(err instanceof Error ? err.message : "Could not add that to the project.");
     }
   }
 
   return (
-    <Modal
-      open={open}
-      onClose={busy ? () => {} : onClose}
-      dismissible={!busy}
-      labelledBy="new-brand-title"
-      size="wide"
-    >
+    <>
       {/* The pattern is the right half at every step, including the URL one
           where it idles: a panel that appears only after the fetch would make
           the modal jump at the moment the user is reading it. */}
@@ -216,15 +205,13 @@ export function NewBrandModal({
         <div className="flex min-h-0 flex-col">
       <div className="border-b border-border px-5 py-4">
         <div>
-          <h2 id="new-brand-title" className="text-[1.05rem] font-medium text-text-primary">
-            New brand
+          <h2 id="brand-dialog-title" className="text-[1.05rem] font-medium text-text-primary">
+            Brand from a website
           </h2>
           <p className="mt-0.5 text-[0.857rem] leading-snug text-text-tertiary">
             {step === "url"
-              ? "Paste their website and it reads the name, the palette, the type and the mark."
-              : inspection
-                ? "Everything below is a guess. Untick what is wrong."
-                : "Name it now, and fill in the rest from the brand's page."}
+              ? "Paste an address and it reads the palette, the type and the logo."
+              : "Everything below is a guess. Untick what is wrong."}
           </p>
         </div>
       </div>
@@ -255,34 +242,18 @@ export function NewBrandModal({
               disabled={!site.trim() || busy}
               className="mt-3 w-full"
             >
-              {inspect.isPending ? <Spinner className="size-3.5" /> : "Read site"}
+              {reading ? <Spinner className="size-3.5" /> : "Read site"}
             </Button>
             <p className="mt-2.5 text-[0.786rem] leading-snug text-text-tertiary">
               Nothing is saved until you confirm what it found.
             </p>
-            <button
-              type="button"
-              onClick={skip}
-              disabled={busy}
-              className="mt-4 text-[0.857rem] text-text-secondary hover:text-text-primary disabled:opacity-50"
-            >
-              No website? Add it by hand
-            </button>
+            <Button variant="ghost" size="sm" onClick={onBack} disabled={busy} className="mt-4">
+              Back to the brand
+            </Button>
           </>
         ) : (
           <>
             <label className="block">
-              <span className="text-[0.857rem] text-text-secondary">Name</span>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Acme"
-                autoFocus={!inspection}
-                className="mt-1.5"
-              />
-            </label>
-
-            <label className="mt-3 block">
               <span className="text-[0.857rem] text-text-secondary">What they do</span>
               <textarea
                 value={description}
@@ -301,11 +272,11 @@ export function NewBrandModal({
               <>
                 {typeof inspection.confidence === "number" && inspection.confidence < 0.7 && (
                   <p className="mt-3 text-[0.786rem] text-text-tertiary">
-                    The colours on this page were hard to read, so check them closely.
+                    The colors on this page were hard to read, so check them closely.
                   </p>
                 )}
 
-                <Group title="Colours" count={inspection.colors.length}>
+                <Group title="Colors" count={inspection.colors.length}>
                   {inspection.colors.map((color, i) => (
                     <Row key={`${color.hex}-${i}`} checked={picked.colors.has(i)} onToggle={() => toggle("colors", i)}>
                       <span
@@ -320,7 +291,7 @@ export function NewBrandModal({
                   ))}
                 </Group>
 
-                <Group title="Type" count={inspection.fonts.length}>
+                <Group title="Fonts" count={inspection.fonts.length}>
                   {inspection.fonts.map((font, i) => (
                     <Row key={`${font.family}-${i}`} checked={picked.fonts.has(i)} onToggle={() => toggle("fonts", i)}>
                       <span className="min-w-0 flex-1 truncate text-[0.857rem] text-text-primary">
@@ -342,7 +313,7 @@ export function NewBrandModal({
                   ))}
                   {inspection.fonts.some((f) => f.files.length > 0) && (
                     <p className="mt-1 px-2 text-[0.786rem] leading-snug text-text-tertiary">
-                      The font files are downloaded into the brand. Check you are licensed to use
+                      The font files are downloaded into the project. Check you are licensed to use
                       them in a video: a webfont licence often covers a website only.
                     </p>
                   )}
@@ -397,11 +368,11 @@ export function NewBrandModal({
 
       {step === "review" && (
         <div className="flex justify-end gap-2 border-t border-border px-5 py-3">
-          <Button variant="ghost" onClick={() => setStep("url")} disabled={busy}>
+          <Button variant="ghost" onClick={onBack} disabled={busy}>
             Back
           </Button>
-          <Button variant="primary" onClick={() => void finish()} disabled={!name.trim() || busy}>
-            {create.isPending ? <Spinner className="size-3.5" /> : "Create brand"}
+          <Button variant="primary" onClick={() => void finish()} disabled={busy}>
+            {importBrand.isPending ? <Spinner className="size-3.5" /> : "Add to project"}
           </Button>
         </div>
       )}
@@ -426,6 +397,6 @@ export function NewBrandModal({
           )}
         </div>
       </div>
-    </Modal>
+    </>
   );
 }
