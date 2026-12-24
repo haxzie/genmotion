@@ -1,5 +1,18 @@
 # @genmotion/desktop
 
+## 0.7.0
+
+### Minor Changes
+
+- 59fd56c: Projects have a memory. As the agent works on a video in a project, it notes what should carry over to the next one: the look you settled on, what you liked or turned down, decisions about pacing, type and sound. Every video in the project starts from those notes, and you can read and correct them under Memory on the project page.
+- 59fd56c: Projects: set up instructions, files and a brand once, and every video you make inside starts from them. Give each one an emoji or a logo of your own, and find it on its folder. Your existing brands are now projects, and your videos have a page of their own. The side panel is redesigned, with recent videos one click away.
+
+  The chat box is simpler everywhere: the project and the model sit under it. The engine for new videos is now chosen in Settings, under General.
+
+### Patch Changes
+
+- 59fd56c: Uses far less memory with several videos open. Each video you opened could leave a background copy of Claude Code running, about 180 MB each, until you quit the app. Now there is at most one, it closes with its video, and none is started for a video whose chat you are continuing or when Codex is your agent. The start screen also holds less graphics memory.
+
 ## 0.6.2
 
 ### Patch Changes
